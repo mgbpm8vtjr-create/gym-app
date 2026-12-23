@@ -1,0 +1,31 @@
+import test from "node:test"; import assert from "node:assert/strict"; import http from "node:http"; import { createHash } from "node:crypto";
+import { Encoder, Profile } from "@garmin/fitsdk"; import { zipSync } from "fflate";
+function fit() {
+  const e = new Encoder(); const d = new Date(); const M = Profile.MesgNum;
+  e.onMesg(M.FILE_ID, { type: "activity", manufacturer: "garmin", product: 1, serialNumber: 1, timeCreated: d });
+  const s = (setType, kat, weight, repetitions, duration = 30) => e.onMesg(M.SET, { timestamp: d, startTime: d, setType, duration, ...(repetitions != null && { category: [kat, "unknown"], categorySubtype: [0, 0], weight, repetitions }) });
+  s("active", "benchPress", 37.5, 8); s("rest", null, null, null, 90); s("active", "unknown", 0, 0); s("active", "row", 45, 7);
+  return Buffer.from(zipSync({ "1.fit": e.close() }));
+}
+test("Sync: holt Neues einmal, lässt nutzer.json in Ruhe, meldet Fehler, verrät keinen Schlüssel", async () => {
+  const repo = new Map([["nutzer.json", Buffer.from('{"meins":1}')]]); const sha = (b) => createHash("sha1").update(b).digest("hex"); let fits = 0; let gut = true;
+  const liste = [{ activityId: 1, activityName: "Kraft", activityType: { typeKey: "strength_training" }, startTimeLocal: "2026-12-20 10:00:00", duration: 3000.4, averageHR: 120, maxHR: 150, distance: 0 }, { activityId: 2, activityType: { typeKey: "sleep_x" }, startTimeLocal: "2026-12-20 01:00:00" }, { activityId: 3, activityName: "Kite", activityType: { typeKey: "kiteboarding_v2" }, startTimeLocal: "2026-10-20 10:00:00", duration: 60, distance: 1200.7 }];
+  const srv = http.createServer(async (q, r) => {
+    let k = ""; for await (const c of q) k += c; const j = (s, x) => r.writeHead(s).end(JSON.stringify(x)); const p = q.url.split("?")[0];
+    if (p.endsWith("/token")) return gut ? r.end("tok") : j(401, {});
+    if (p.includes("activitylist")) return j(200, liste);
+    if (p.includes("download-service")) { fits++; return r.end(fit()); }
+    if (p === "/user") return j(200, { login: "v" });
+    const f = p.split("/contents/")[1];
+    if (q.method === "PUT") { const b = JSON.parse(k); if (repo.has(f) && b.sha !== sha(repo.get(f))) return j(409, {}); repo.set(f, Buffer.from(b.content, "base64")); return j(200, {}); }
+    if (!f) return j(200, [...repo].map(([name, b]) => ({ name, sha: sha(b) }))); return repo.has(f) ? r.end(repo.get(f)) : j(404, {});
+  }).listen(0);
+  process.env.GARMIN_BASE = process.env.GITHUB_BASE = `http://127.0.0.1:${srv.address().port}`;
+  const { lauf } = await import("../sync/garmin-sync.mjs"); const lies = (f) => JSON.parse(repo.get(f));
+  assert.equal(await lauf("GEHEIM", "CODE"), 2);
+  const a = lies("garmin.json").aktivitaeten; assert.deepEqual(a.map((x) => x.art), ["kraft", "kiten"]);
+  assert.deepEqual(a[0].saetze.map(({ i, kg, wdh, pause, vorschlaege }) => [i, kg, wdh, pause, vorschlaege.join()]), [[0, 37.5, 8, 90, "benchPress"], [2, 45, 7, undefined, "row"]]);
+  assert.equal(await lauf("GEHEIM", "CODE"), 0); assert.equal(fits, 1);
+  gut = false; await assert.rejects(lauf("GEHEIM", "CODE"), /abgelehnt/); assert.match(lies("stand.json").fehler, /Schlüssel/); assert.ok(lies("stand.json").zeit); assert.equal(lies("garmin.json").aktivitaeten.length, 2);
+  assert.equal(repo.get("nutzer.json").toString(), '{"meins":1}'); assert.ok(![...repo.values()].some((b) => /GEHEIM|CODE/.test(b))); srv.close();
+});
