@@ -124,6 +124,9 @@ function figur(seite, y, hell) {
 
 const FIGUR = 346;
 const REIHE = 68;
+// Lange Namen stehen in zwei Zeilen und brauchen mehr Platz.
+const zweizeilig = (name) => name.length > 24;
+const zeilenhoehe = (name) => REIHE + (zweizeilig(name) ? 14 : 0);
 function uebersicht() {
   const { trainings } = Z.a;
   if (!trainings.length) return kopf("Übersicht") + (Z.zugang ? `<p class="hinweis abstand">Noch keine Krafttrainings da. Sobald dein Mac bei Garmin nachgesehen hat, erscheinen sie hier.</p>` : willkommen());
@@ -143,12 +146,12 @@ function uebersicht() {
   let reihen = "";
   for (const seite of [0, 1]) {
     const hier = zugeordnet.filter((z) => MUSKELN[z.g.muskel].seite === seite).sort((a, b) => folge.indexOf(a.g.muskel) - folge.indexOf(b.g.muskel));
-    const hoehe = Math.max(FIGUR, hier.length * REIHE + 6);
+    const hoehe = Math.max(FIGUR, hier.reduce((h, z) => h + zeilenhoehe(z.g.name), 0) + 6);
     figuren += figur(seite, y0, hell[seite]);
     reihen += hier
       .map(
-        (z) => `<button class="reihe" data-seite="${seite}" data-muskel="${z.g.muskel}" data-oben="${y0}" data-hoehe="${hoehe}" style="${farbe(z.g)}" data-a="${z.sicher ? "geraet" : "pruefen"}" data-x="${z.sicher ? z.geraet : z.saetze[0].i}">
-<span class="n">${esc(z.g.name)}</span><span class="w">${zahl(z.best.kg)}<i>kg</i><u>× ${z.best.wdh}</u>${z.sicher ? punkte(z, 3) : `<span class="marke">Prüfen</span>`}</span></button>`,
+        (z) => `<button class="reihe" data-seite="${seite}" data-muskel="${z.g.muskel}" data-oben="${y0}" data-hoehe="${hoehe}" data-zeile="${zeilenhoehe(z.g.name)}" style="${farbe(z.g)}" data-a="${z.sicher ? "geraet" : "pruefen"}" data-x="${z.sicher ? z.geraet : z.saetze[0].i}">
+<span class="n ${zweizeilig(z.g.name) ? "lang" : ""}">${esc(z.g.name).replace(" (", " <br>(")}</span><span class="w">${zahl(z.best.kg)}<i>kg</i><u>× ${z.best.wdh}</u>${z.sicher ? punkte(z, 3) : `<span class="marke">Prüfen</span>`}</span></button>`,
       )
       .join("");
     y0 += hoehe + 6;
@@ -194,9 +197,10 @@ function linienZiehen() {
       const nr = (zaehler[r.dataset.muskel] = (zaehler[r.dataset.muskel] ?? 0) + 1);
       return { x: x0 + (x1 - x0) * (0.7 - (0.35 * (nr - 1)) / Math.max(1, gleiche)), y: o + ((u - o) * nr) / (gleiche + 1) };
     });
+    const zeilen = reihen.map((r) => +r.dataset.zeile);
     const ys = [];
-    ziele.forEach((z, i) => ys.push(Math.max(i ? ys[i - 1] + REIHE : oben + 10, z.y - 44)));
-    for (let i = ys.length - 1, grenze = oben + hoehe - REIHE; i >= 0; i--, grenze -= REIHE) ys[i] = Math.min(ys[i], grenze);
+    ziele.forEach((z, i) => ys.push(Math.max(i ? ys[i - 1] + zeilen[i - 1] : oben + 10, z.y - 44)));
+    for (let i = ys.length - 1, grenze = oben + hoehe; i >= 0; i--) ys[i] = Math.min(ys[i], (grenze -= zeilen[i]));
     reihen.forEach((r, i) => {
       r.style.top = `${ys[i]}px`;
       r.style.left = `${links}px`;
