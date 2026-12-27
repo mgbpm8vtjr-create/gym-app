@@ -263,7 +263,7 @@ const uebungen = (fn) => {
 
 // ---------- Geräte ----------
 
-const bildTag = (g, klasse) => (g.foto ? `<img class="${klasse}" data-foto="${esc(g.foto)}" alt="">` : "");
+const bildTag = (g, klasse) => (g.foto ? `<img class="${klasse} ${g.foto.startsWith("produkt-") ? "produkt" : ""}" data-foto="${esc(g.foto)}" alt="">` : "");
 function geraeteSeite() {
   const alle = geraete();
   const teile = Object.entries(GRUPPEN).map(([k, gr]) => [gr.name, alle.filter((g) => gruppeVon(g) === k)]);

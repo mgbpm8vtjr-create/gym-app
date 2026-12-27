@@ -86,3 +86,4 @@ textarea{min-height:84px;resize:vertical}
 @media (max-width:374px){.reihe .w>i{display:none}.wechsel h1{font-size:21px}}
 .reihe .n.lang{font-size:15px;line-height:16px}.reihe .n:not(.lang) br{display:none}
 @media (max-width:396px){.reihe .n.lang{font-size:14px}}
+.gfoto.produkt{height:300px;max-height:none;object-fit:contain;background:#fff}
