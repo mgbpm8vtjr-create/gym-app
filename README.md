@@ -14,3 +14,10 @@ Körperkarte: react-native-body-highlighter, MIT, siehe `public/LIZENZ-koerperka
 ## Veröffentlichen
 
 `npm run build`, dann `dist/app` nach `docs` kopieren. GitHub Pages liefert `docs` aus.
+
+## Felder eines Geräts in `nutzer.json`
+
+- `name`, `muskel`, `nummer`, `marke`, `notiz`, `foto`: wie in der App. Dateien namens `produkt-…` zeigt die App vollständig auf Weiß, andere Fotos zugeschnitten.
+- `stufen`: Gewichte des Stapels in kg. Plus und Minus springen beim Korrigieren darauf.
+- `frei`: Vorlage für eine freie Übung. Sie wird erst vorgeschlagen, wenn sie einmal bestätigt wurde.
+- `weg`: gelöscht, bleibt für den Abgleich erhalten.
