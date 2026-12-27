@@ -30,3 +30,9 @@ test("lernt aus bestätigten Sätzen Reihenfolge und Gewicht",()=>{
 test("ohne Geräte bleibt alles offen",()=>{
   const z=L.auswerten({aktivitaeten:[T(1,"2026-01-01",[[35,8]])]},L.leer()).trainings[0].zeilen; assert.equal(z[0].geraet,null); assert.equal(z[0].sicher,false);
 });
+test("ein neues Gerät füllt seinen Verlauf erst nach einer Bestätigung oder mit Platz im Plan",()=>{
+  const n=N(); const alt=T(1,"2026-01-01",[[35,8],[35,8]]); for(const i of [0,1]) n.korrekturen[L.satzId(1,i)]={geraet:"a",upd:1};
+  const neu=T(2,"2026-01-08",[[160,8,["row"]],[160,8,["row"]]]); const g={aktivitaeten:[alt,neu]};
+  const w=L.auswerten(g,n); assert.equal(w.verlauf.b,undefined); const z=w.trainings[0].zeilen[0]; assert.equal(z.geraet,null); assert.equal(z.sicher,false); assert.ok(z.rang.includes("b"));
+  n.plan.t={name:"Tag 1",upd:1,uebungen:[{geraet:"b",kg:160}]}; assert.equal(L.auswerten(g,n).verlauf.b.length,1);
+});

@@ -198,6 +198,8 @@ export function zuordnen(training, nutzer, wissen) {
   for (const s of liste) if (s.geraet && !nutzer.geraete[s.geraet]) s.geraet = null;
   const tage = aktiv(nutzer.plan).filter((t) => t.uebungen?.length);
   const beste = [null, ...tage].map((t) => rechne(liste, geraete, wissen, t)).sort((a, b) => b.gesamt - a.gesamt)[0];
+  // Ein Gerät ohne bestätigten Satz und ohne Platz im Plan ist nur ein Vorschlag, sonst füllt sich sein Verlauf mit geratenen Werten.
+  const bekannt = new Set([...Object.keys(wissen.geraete), ...tage.flatMap((t) => t.uebungen.map((u) => u.geraet))]);
   const gruppen = [];
   liste.forEach((s, t) => {
     const rang = Object.entries(beste.chancen[t]).filter(([id]) => id).sort((a, b) => b[1] - a[1]);
@@ -211,6 +213,10 @@ export function zuordnen(training, nutzer, wissen) {
     for (const [r, w] of rang) gruppen.at(-1).rang[r] = (gruppen.at(-1).rang[r] ?? 0) + w;
   });
   for (const g of gruppen) {
+    if (g.geraet && !bekannt.has(g.geraet)) {
+      g.geraet = null;
+      for (const s of g.saetze) s.geraet = null;
+    }
     g.sicher = g.geraet != null && g.saetze.every((s) => s.bestaetigt || s.p >= SICHER_AB);
     g.rang = Object.entries(g.rang).sort((a, b) => b[1] - a[1]).map(([id]) => id);
   }
