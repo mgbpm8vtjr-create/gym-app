@@ -192,14 +192,15 @@ export const SICHER_AB = 0.8;
 export function zuordnen(training, nutzer, wissen) {
   const liste = saetze(training, nutzer.korrekturen).filter((s) => !s.aus);
   if (!liste.length) return [];
-  // Auch gelöschte Geräte behalten ihre bestätigten Sätze, neu vorgeschlagen werden sie nicht.
-  const benutzt = new Set(liste.map((s) => s.geraet).filter(Boolean));
-  const geraete = Object.entries(nutzer.geraete).filter(([id, g]) => !g.weg || benutzt.has(id)).map(([id, g]) => ({ id, ...g }));
-  for (const s of liste) if (s.geraet && !nutzer.geraete[s.geraet]) s.geraet = null;
   const tage = aktiv(nutzer.plan).filter((t) => t.uebungen?.length);
-  const beste = [null, ...tage].map((t) => rechne(liste, geraete, wissen, t)).sort((a, b) => b.gesamt - a.gesamt)[0];
   // Ein Gerät ohne bestätigten Satz und ohne Platz im Plan ist nur ein Vorschlag, sonst füllt sich sein Verlauf mit geratenen Werten.
   const bekannt = new Set([...Object.keys(wissen.geraete), ...tage.flatMap((t) => t.uebungen.map((u) => u.geraet))]);
+  // Die Vorlagen für freie Übungen (frei) rechnen erst mit, wenn sie benutzt wurden, sonst verwässern sie die Vorschläge.
+  // Auch gelöschte Geräte behalten ihre bestätigten Sätze, neu vorgeschlagen werden sie nicht.
+  const benutzt = new Set(liste.map((s) => s.geraet).filter(Boolean));
+  const geraete = Object.entries(nutzer.geraete).filter(([id, g]) => (g.weg || (g.frei && !bekannt.has(id)) ? benutzt.has(id) : true)).map(([id, g]) => ({ id, ...g }));
+  for (const s of liste) if (s.geraet && !nutzer.geraete[s.geraet]) s.geraet = null;
+  const beste = [null, ...tage].map((t) => rechne(liste, geraete, wissen, t)).sort((a, b) => b.gesamt - a.gesamt)[0];
   const gruppen = [];
   liste.forEach((s, t) => {
     const rang = Object.entries(beste.chancen[t]).filter(([id]) => id).sort((a, b) => b[1] - a[1]);

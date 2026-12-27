@@ -40,3 +40,9 @@ test("Gewicht springt auf die Stufen des Geräts",()=>{
   const st=[5,12,19,26]; assert.equal(L.naechstesGewicht(12,2.5,st),19); assert.equal(L.naechstesGewicht(14.5,-2.5,st),12); assert.equal(L.naechstesGewicht(26,2.5,st),26); assert.equal(L.naechstesGewicht(null,2.5,st),5);
   assert.equal(L.naechstesGewicht(40,2.5),42.5); assert.equal(L.naechstesGewicht(1,-2.5,[]),0);
 });
+test("freie Übungen ändern die Vorschläge erst nach der ersten Bestätigung",()=>{
+  const n=N(); const alt=T(1,"2026-01-01",[[35,8,["benchPress"]],[35,8]]); for(const i of [0,1]) n.korrekturen[L.satzId(1,i)]={geraet:"a",upd:1};
+  const neu=T(2,"2026-01-08",[[35,8,["benchPress"]],[12,8,["curl"]]]); const g={aktivitaeten:[alt,neu]}; const vorher=L.auswerten(g,n);
+  n.geraete.f={name:"Kurzhantel Curls",muskel:"bizeps",frei:true,upd:1}; assert.deepEqual(L.auswerten(g,n),vorher);
+  n.korrekturen["2:1"]={geraet:"f",upd:1}; assert.equal(L.auswerten(g,n).verlauf.f.length,1);
+});
