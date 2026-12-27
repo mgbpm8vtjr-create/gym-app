@@ -36,3 +36,7 @@ test("ein neues Gerät füllt seinen Verlauf erst nach einer Bestätigung oder m
   const w=L.auswerten(g,n); assert.equal(w.verlauf.b,undefined); const z=w.trainings[0].zeilen[0]; assert.equal(z.geraet,null); assert.equal(z.sicher,false); assert.ok(z.rang.includes("b"));
   n.plan.t={name:"Tag 1",upd:1,uebungen:[{geraet:"b",kg:160}]}; assert.equal(L.auswerten(g,n).verlauf.b.length,1);
 });
+test("Gewicht springt auf die Stufen des Geräts",()=>{
+  const st=[5,12,19,26]; assert.equal(L.naechstesGewicht(12,2.5,st),19); assert.equal(L.naechstesGewicht(14.5,-2.5,st),12); assert.equal(L.naechstesGewicht(26,2.5,st),26); assert.equal(L.naechstesGewicht(null,2.5,st),5);
+  assert.equal(L.naechstesGewicht(40,2.5),42.5); assert.equal(L.naechstesGewicht(1,-2.5,[]),0);
+});

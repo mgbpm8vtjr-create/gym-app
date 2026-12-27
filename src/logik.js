@@ -228,6 +228,13 @@ export function mitAufwaermen(liste) {
   return liste.map((s, i) => ({ ...s, warm: s.warm ?? liste.slice(i + 1).some((x) => x.kg > 0 && s.kg != null && s.kg < x.kg * 0.6) }));
 }
 
+/** Nächstes Gewicht nach oben oder unten: auf dem Stapel des Geräts, sonst um den festen Schritt. */
+export function naechstesGewicht(kg, schritt, stufen) {
+  const jetzt = kg ?? 0;
+  if (!stufen?.length) return Math.max(0, jetzt + schritt);
+  return (schritt > 0 ? stufen.find((x) => x > jetzt) : stufen.findLast((x) => x < jetzt)) ?? jetzt;
+}
+
 /** Schwerster Satz: höchstes Gewicht, bei Gleichstand mehr Wiederholungen, sonst der frühere. */
 export function schwerster(liste) {
   let best = null;

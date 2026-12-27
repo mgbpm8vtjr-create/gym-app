@@ -1,5 +1,5 @@
 import KOERPER from "./koerper.json";
-import { GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
+import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
 
 const $ = (s, w = document) => w.querySelector(s);
@@ -500,7 +500,7 @@ const A = {
   },
   satz: (x, d) => satzOeffnen(+x, +d.i),
   schritt: (x, d) => {
-    satzEntwurf[d.f] = Math.max(0, (satzEntwurf[d.f] ?? 0) + +x);
+    satzEntwurf[d.f] = naechstesGewicht(satzEntwurf[d.f], +x, d.f === "kg" ? geraet(satzEntwurf.geraet)?.stufen : null);
     blattZeichnen();
   },
   satzSpeichern: async () => {

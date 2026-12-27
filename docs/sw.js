@@ -1,5 +1,5 @@
 // Hält die App-Dateien auf dem Gerät. Trainingsdaten liegen in IndexedDB, nicht hier.
-const LAGER = "gym-b1c71672fc";
+const LAGER = "gym-2140a9fb72";
 const DATEIEN = ["./", "index.html", "app.js", "stil.css", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "fonts/barlow-500.woff2", "fonts/barlow-700.woff2", "fonts/saira.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(LAGER).then((c) => c.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
