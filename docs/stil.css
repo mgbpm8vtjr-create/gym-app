@@ -61,7 +61,7 @@ h2{font-size:20px;line-height:1.2;font-weight:700}
 .zu{width:44px;height:44px;display:grid;place-items:center;margin:-8px -10px -8px 0;flex:none}
 .gross{display:flex;align-items:baseline;font:700 92px/.95 Zahl;margin-top:4px}.gross i{font:500 20px Barlow;margin-left:6px}.gross u{text-decoration:none;font-size:56px;margin-left:16px}
 .satztext{display:flex;align-items:center;gap:10px;color:var(--leise)}
-.gfoto{width:100%;max-height:230px;object-fit:cover;border-radius:8px;margin-top:14px;display:block}
+.gfoto{width:100%;max-height:420px;object-fit:contain;background:var(--tief);border-radius:8px;margin-top:14px;display:block}
 .tag{margin-top:18px}.tag h3{font-size:16px;font-weight:700;color:var(--leise);margin-bottom:7px}
 .saetze{display:flex;flex-wrap:wrap;gap:8px}
 .satz{min-height:46px;padding:0 13px;border-radius:6px;background:var(--flaeche);font:700 24px/46px Zahl;white-space:nowrap}
@@ -87,3 +87,14 @@ textarea{min-height:84px;resize:vertical}
 .reihe .n.lang{white-space:normal;max-height:32px;font-size:15px;line-height:16px}.reihe .n:not(.lang) br{display:none}
 @media (max-width:396px){.reihe .n.lang{font-size:14px}}
 .gfoto.produkt{height:300px;max-height:none;object-fit:contain;background:#fff}
+
+.teil{margin-top:5px}.kopfteil{display:flex;align-items:center;width:100%;min-height:36px;color:var(--leise);font-size:15px;gap:5px;border-bottom:2px solid #ffffff3d}.kopfteil h2{flex:1;color:#fff}.kopfteil svg{width:18px;height:18px}
+.ueb{display:grid;grid-template-columns:50px 1fr auto;align-items:center;width:100%;min-height:37px;border-bottom:1px solid #ffffff14}
+.ueb .nr{font:700 23px/1 Zahl;color:var(--c)}.ueb .n{font-weight:700;font-size:16.5px;line-height:1;padding-right:8px}.ueb.neu .n{font-weight:500}
+.ueb .w{display:grid;justify-items:end;gap:3px;font:700 28px/.9 Zahl;white-space:nowrap}.ueb .w u{font-size:22px;margin-left:6px;display:inline-block;min-width:38px;text-align:right}
+.ueb .punkte{gap:3px;margin:0}.ueb .punkte i{height:5px;width:7px;margin:0}.ueb .punkte .bolzen{width:16px}.ueb .punkte.text{font-size:12px}
+.nochnichts{color:var(--leise);font-size:16px;padding:6px 0}
+.stellen{margin:14px 0 4px}.koerper{display:flex;gap:8px;justify-content:center;background:var(--tief);border-radius:8px;padding:10px 6px 6px}.koerper figure{margin:0;flex:0 1 50%;text-align:center;font-size:14px;color:var(--leise)}.koerper svg{display:block;width:100%;-webkit-mask:linear-gradient(#000 86%,#0000);mask:linear-gradient(#000 86%,#0000)}.koerper.tief svg{-webkit-mask:linear-gradient(#0000,#000 12%);mask:linear-gradient(#0000,#000 12%)}
+.stellen .haupt{fill:var(--c);background:var(--c)}.stellen .hilft{fill:color-mix(in srgb,var(--c) 45%,#647986);background:color-mix(in srgb,var(--c) 45%,#647986)}.fig .kante{fill:none;stroke:#2b3d49;stroke-width:2}
+.stellen p{display:flex;gap:10px;align-items:baseline;margin-top:9px;line-height:1.2}.stellen p b{font-size:19px}.stellen p i{flex:none;width:14px;height:14px;border-radius:4px;transform:translateY(1px)}
+.koerper .haar{fill:#4a606d}.koerper.tief svg{height:270px;clip-path:inset(0 max(0px,calc(50% - 64px)))}

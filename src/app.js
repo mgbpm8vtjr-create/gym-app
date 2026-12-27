@@ -1,6 +1,7 @@
 import KOERPER from "./koerper.json";
 import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
+import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
 
 const $ = (s, w = document) => w.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -268,25 +269,65 @@ const uebungen = (fn) => {
 const bildTag = (g, klasse) => (g.foto ? `<img class="${klasse} ${g.foto.startsWith("produkt-") ? "produkt" : ""}" data-foto="${esc(g.foto)}" alt="">` : "");
 function geraeteSeite() {
   const alle = geraete();
-  const teile = Object.entries(GRUPPEN).map(([k, gr]) => [gr.name, alle.filter((g) => gruppeVon(g) === k)]);
-  teile.push(["Ohne Muskelgruppe", alle.filter((g) => !gruppeVon(g))]);
+  const teile = [...Object.entries(TEILE), [null, "Ohne Muskelgruppe"]].map(([k, name]) => [k, name, alle.filter((g) => teilVon(g) === k)]);
+  const zeile = (g) => {
+    const alt = Z.a.verlauf[g.id];
+    const v = alt?.find((e) => e.sicher) ?? alt?.[0];
+    return `<button class="ueb ${v ? "" : "neu"}" style="${farbe(g)}" data-a="geraet" data-x="${g.id}"><b class="nr">${esc(g.nummer ?? "")}</b><span class="n">${esc(g.name)}</span>${v ? `<span class="w"><span>${zahl(v.best.kg)}<u>× ${v.best.wdh}</u></span>${punkte(v)}</span>` : ""}</button>`;
+  };
   return (
-    kopf("Meine Geräte", alle.length ? `${alle.length} Geräte` : "") +
-    (alle.length ? "" : `<p class="hinweis abstand">Leg dein erstes Gerät an. Danach ordnet die App deine Sätze zu.</p>`) +
+    kopf("Alle Übungen", "kg × Wiederholungen, zuletzt") +
     teile
-      .filter(([, l]) => l.length)
-      .map(
-        ([name, liste]) =>
-          `<h2 class="abstand">${name}</h2><div class="liste" style="margin-top:4px">${liste
-            .map((g) => {
-              const v = Z.a.verlauf[g.id]?.[0];
-              return `<button class="eintrag" style="${farbe(g)}" data-a="geraet" data-x="${g.id}">${bildTag(g, "bild") || `<span class="farbe"></span>`}<span class="mitte"><b>${mitNummer(g)}</b><small>${[v && `zuletzt ${kurz(v.start)}`].filter(Boolean).join(", ") || "Noch kein Satz"}</small></span>${v ? `<span class="zahl">${zahl(v.best.kg)}<small>× ${v.best.wdh}</small></span>` : ""}</button>`;
-            })
-            .join("")}</div>`,
-      )
+      .filter(([k, , l]) => k || l.length)
+      .map(([k, name, l]) => {
+        const mit = l.filter((g) => Z.a.verlauf[g.id]?.length);
+        const ohne = l.filter((g) => !mit.includes(g));
+        const auf = Z.auf === name;
+        return `<section class="teil"><button class="kopfteil" data-a="aufklappen" data-x="${name}" aria-expanded="${auf}" ${ohne.length ? "" : "disabled"}><h2>${name}</h2>${ohne.length ? `<span>${auf ? "weniger" : `${ohne.length} weitere`}</span>${auf ? I.hoch : I.runter}` : ""}</button>${mit.map(zeile).join("") || (ohne.length ? "" : `<p class="nochnichts">Noch keine Übung</p>`)}${auf ? ohne.map(zeile).join("") : ""}</section>`;
+      })
       .join("") +
     `<button class="knopf weit abstand" data-a="geraetNeu">Gerät hinzufügen</button>`
   );
+}
+
+/** Körper von vorn und hinten, nur die trainierten Stellen sind farbig. */
+function stellenBild(g) {
+  const [haupt, hilft] = stellenVon(g).map((l) => l.filter((x) => STELLEN[x]));
+  if (!haupt.length) return "";
+  const alle = [...hilft.map((x) => [x, "hilft"]), ...haupt.map((x) => [x, "haupt"])];
+  const beine = teilVon(g) === "beine";
+  const seiten = [0, 1].filter((s) => alle.some(([x]) => STELLEN[x].seite === s));
+  const [y0, h] = beine ? [600, 760] : [135, 590];
+  const bild = (seite) => {
+    const k = KOERPER[seite ? "Back" : "Front"];
+    const mitte = seite ? 1083 : 364;
+    const b = beine ? 350 : 620;
+    const grob = { head: "hell", hands: "hell", feet: "hell", hair: "haar" };
+    const flaechen = alle
+      .filter(([x]) => STELLEN[x].seite === seite)
+      .map(([x, art]) => {
+        const st = STELLEN[x];
+        const pfade = k.parts.find((p) => p.s === st.s).p.filter((_, i) => !st.nur || st.nur.includes(i));
+        const [oben, unten] = st.y ?? [0, 1500];
+        const [innen, aussen] = st.x ?? [0, 500];
+        // Die Grenzen verlaufen leicht gebogen wie die Muskelfasern, links und rechts gespiegelt.
+        const rand = (v) => (vx) => `${mitte + vx * v} `;
+        const flaeche = [-1, 1]
+          .map((v) => {
+            const X = rand(v);
+            return st.x
+              ? `<path d="M${X(innen)}${oben}L${X(aussen)}${oben}V${unten}L${X(innen)}${unten}Z" transform="rotate(${v * -14} ${mitte + v * 129} 350)"/>`
+              : `<path d="M${X(0)}${oben + 8}Q${X(60)}${oben + 6} ${X(120)}${oben - 12}L${X(500)}${oben - 12}V${unten - 12}L${X(120)}${unten - 12}Q${X(60)}${unten + 6} ${X(0)}${unten + 8}Z"/>`;
+          })
+          .join("");
+        return `<clipPath id="st-${x}">${pfade.map((d) => `<path d="${d}"/>`).join("")}</clipPath><g class="${art}" clip-path="url(#st-${x})">${flaeche}</g>`;
+      })
+      .join("");
+    return `<svg class="fig" viewBox="${mitte - b / 2} ${y0} ${b} ${h}">${k.outline.map((d) => `<path class="haut" d="${d}"/>`).join("")}${k.parts.flatMap((p) => p.p.map((d) => `<path class="m ${grob[p.s] ?? ""}" d="${d}"/>`)).join("")}${flaechen}${k.parts.flatMap((p) => p.p.map((d) => `<path class="kante" d="${d}"/>`)).join("")}</svg>`;
+  };
+  const text = (l) => l.map((x) => STELLEN[x].name).join(", ").replace(/^./, (c) => c.toUpperCase());
+  return `<div class="stellen"><div class="koerper ${beine ? "tief" : ""}">${seiten.map((s) => `<figure>${bild(s)}<figcaption>${s ? "hinten" : "vorn"}</figcaption></figure>`).join("")}</div>
+<p><i class="haupt"></i><b>${text(haupt)}</b></p>${hilft.length ? `<p><i class="hilft"></i><span>Hilft mit: ${hilft.map((x) => STELLEN[x].name).join(", ")}</span></p>` : ""}</div>`;
 }
 
 function verlaufBild(v) {
@@ -319,7 +360,8 @@ function geraetBlatt(id) {
     const v0 = v[0];
     return `<div style="${farbe(g)}">${titel(mitNummer(g))}
 ${v0 ? `<div class="gross">${zahl(v0.best.kg)}<i>kg</i><u>× ${v0.best.wdh}</u></div><p class="satztext">${punkte(v0)}Satz ${v0.best.nr} von ${v0.von}, ${mittel(v0.start)}</p>` : `<p class="hinweis">Mit diesem Gerät gibt es noch keinen Satz.</p>`}
-${g.notiz ? `<p class="hinweis" style="color:#fff;white-space:pre-line">${esc(g.notiz)}</p>` : ""}
+${stellenBild(g)}
+${g.notiz ? `<p class="hinweis" style="color:#fff;white-space:pre-line">${esc(g.notiz.replace(/^Muskeln:.*\n?/m, "").trim())}</p>` : ""}
 ${g.marke ? `<p class="hinweis">${esc(g.marke)}</p>` : ""}
 ${verlaufBild(v)}
 ${v
@@ -418,7 +460,7 @@ const willkommen = () => `<p class="hinweis abstand">Füge den Zugangscode ein, 
 
 // ---------- Zeichnen ----------
 
-const SEITEN = { uebersicht: ["Übersicht", uebersicht], plan: ["Plan", plan], geraete: ["Geräte", geraeteSeite], andere: ["Andere", andere] };
+const SEITEN = { uebersicht: ["Übersicht", uebersicht], geraete: ["Übungen", geraeteSeite], plan: ["Plan", plan], andere: ["Andere", andere] };
 const bilder = new Map();
 
 async function fotosEinsetzen(wo) {
@@ -544,6 +586,9 @@ const A = {
     const id = alt ?? kennung();
     schliessen();
     if (fuer) for (const n of fuer.i) Z.nutzer.korrekturen[satzId(fuer.training, n)] = { ...Z.nutzer.korrekturen[satzId(fuer.training, n)], geraet: id, upd: Date.now() };
+    // Eine andere Muskelgruppe macht die genaue Stelle hinfällig.
+    if (alt && Z.nutzer.geraete[alt].muskel !== g.muskel) g.haupt = g.hilft = null;
+    if (!Z.a.verlauf[id]?.length) Z.auf = TEILE[teilVon(g)];
     await aendern("geraete", id, g);
     melden("Gerät gespeichert");
   },
@@ -603,6 +648,10 @@ const A = {
   uebungHoch: (x) => uebungen((l) => l.splice(+x - 1, 0, ...l.splice(+x, 1))),
   uebungRunter: (x) => uebungen((l) => l.splice(+x + 1, 0, ...l.splice(+x, 1))),
   uebungWeg: (x) => uebungen((l) => l.splice(+x, 1)),
+  aufklappen: (x) => {
+    Z.auf = Z.auf === x ? null : x;
+    zeichnen();
+  },
   mehr: (x) => {
     Z.mehr = x;
     zeichnen();

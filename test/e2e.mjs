@@ -35,12 +35,13 @@ await h.p.click(".reihe >> nth=0"); await h.p.waitForTimeout(150); await h.foto(
 await h.p.click('[data-a="training"][aria-label^="Früheres"]'); await h.p.waitForTimeout(150); await h.foto("3-frueher");
 const offen = h.p.locator('.reihe[data-a="pruefen"]'); const vorher = await offen.count(); console.log("unsicher:", vorher);
 if (vorher) { await offen.first().click(); await h.p.waitForTimeout(150); await h.foto("4-pruefen"); await h.p.click('.blatt [data-a="zuordnen"] >> nth=0'); await ruhe(h.p); assert.ok((await offen.count()) < vorher); }
+const mitKg = () => Object.values(lade("nutzer.json").korrekturen).filter((k) => k.kg != null).length; const kgVorher = mitKg();
 // Satz korrigieren
 await h.p.click('.reihe[data-a="geraet"] >> nth=0'); await h.p.click(".blatt .satz >> nth=0"); await h.p.click('[data-a="schritt"][data-f="kg"][data-x="2.5"]'); await h.p.waitForTimeout(100); await h.foto("5-satz"); await h.p.click('[data-a="satzSpeichern"]');
-await ruhe(h.p); const korr = Object.values(lade("nutzer.json").korrekturen).filter((k) => k.kg != null); assert.equal(korr.length, 1);
+await ruhe(h.p); assert.equal(mitKg(), kgVorher + 1);
 // Garmin liefert neu: Korrektur bleibt
 const g = lade("garmin.json"); g.aktivitaeten.push({ id: 1, art: "kiten", name: "Kite", start: "2026-10-10 13:52:21", dauer: 687, puls: 136, pulsMax: 164, distanz: 517 }); repo.set("garmin.json", Buffer.from(JSON.stringify(g)));
-await h.p.click(".stand"); await ruhe(h.p); assert.equal(Object.values(lade("nutzer.json").korrekturen).filter((k) => k.kg != null).length, 1);
+await h.p.click(".stand"); await ruhe(h.p); assert.equal(mitKg(), kgVorher + 1);
 // zweites Gerät (Mac), Konflikt beim Speichern
 const m = await geraet({ width: 1280, height: 860 }); await anmelden(m.p); await m.foto("6-mac");
 await h.p.click('[data-x="plan"]'); await h.p.click('[data-a="tagAus"]'); await h.p.fill('[data-w="tagName"]', "Oberkörper"); await h.p.press('[data-w="tagName"]', "Tab"); await h.foto("7-plan-bearbeiten");
@@ -50,7 +51,7 @@ const png = await m.p.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 }
 konflikt = 1; await m.p.click('[data-a="geraetSpeichern"]'); await ruhe(m.p); await ruhe(h.p);
 await m.p.click(".stand"); await ruhe(m.p); await h.p.click(".stand"); await ruhe(h.p);
 let n = lade("nutzer.json"); assert.ok(Object.values(n.plan).some((t) => t.name === "Oberkörper" && t.uebungen[0].kg === 40)); assert.ok(Object.values(n.geraete).some((x) => x.name === "Beinpresse <b>" && x.foto)); assert.ok([...repo.keys()].some((k) => k.startsWith("fotos/")));
-await h.p.click('[data-x="geraete"]'); await h.p.waitForTimeout(500); await h.foto("10-geraete"); assert.ok(await h.p.getByText("Beinpresse <b>").count()); await h.foto("10-geraete");
+await h.p.click('[data-x="geraete"]'); await h.p.click('[data-a="aufklappen"][data-x="Beine"]'); await h.p.waitForTimeout(500); await h.foto("10-geraete"); assert.ok(await h.p.getByText("Beinpresse <b>").count()); await h.foto("10-geraete");
 await h.p.click('[data-x="andere"]'); await h.p.waitForTimeout(100); await h.foto("11-andere");
 // offline: neu starten, ändern, wieder online
 await h.p.evaluate(() => navigator.serviceWorker.ready); await h.p.waitForTimeout(500); await h.ctx.unrouteAll(); await h.ctx.setOffline(true); await h.p.reload(); await h.p.waitForSelector(".karte"); assert.ok(await h.p.locator(".reihe").count()); await h.p.click('[data-x="plan"]'); assert.ok(await h.p.getByText("Oberkörper").count()); await h.p.click('[data-x="uebersicht"]'); await h.p.click(".stand"); await h.p.waitForFunction(() => /Kein Netz/.test(document.querySelector("#meldung").textContent), null, { timeout: 8000 }).catch(async () => { throw new Error("keine Offline-Meldung: " + (await h.p.textContent(".stand"))); }); await h.foto("12-offline");
