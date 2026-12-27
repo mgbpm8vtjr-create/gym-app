@@ -31,7 +31,8 @@ const I = {
 const Z = { garmin: null, nutzer: leer(), stand: null, zugang: null, a: { trainings: [], verlauf: {} }, seite: "uebersicht", t: 0, planTag: null, bearbeiten: false, laeuft: false };
 let blatt = null; // Funktion, die das offene Blatt zeichnet
 const geraete = () => aktiv(Z.nutzer.geraete).sort((a, b) => !a.nummer - !b.nummer || (a.nummer ?? "").localeCompare(b.nummer ?? "", "de", { numeric: true }) || a.name.localeCompare(b.name, "de"));
-const mitNummer = (g) => esc([g.nummer, g.name].filter(Boolean).join(" "));
+const vollName = (g) => [g.nummer, g.name].filter(Boolean).join(" ");
+const mitNummer = (g) => esc(vollName(g));
 const geraet = (id) => (Z.nutzer.geraete[id] ? { id, ...Z.nutzer.geraete[id] } : null);
 const gruppeVon = (g) => MUSKELN[g?.muskel]?.gruppe;
 const farbe = (g) => (gruppeVon(g) ? `--c:${GRUPPEN[gruppeVon(g)].farbe}` : "");
@@ -126,7 +127,7 @@ function figur(seite, y, hell) {
 const FIGUR = 346;
 const REIHE = 68;
 // Lange Namen stehen in zwei Zeilen und brauchen mehr Platz.
-const zweizeilig = (name) => name.length > 24;
+const zweizeilig = (name) => name.length > (innerWidth > 396 ? 24 : 19);
 const zeilenhoehe = (name) => REIHE + (zweizeilig(name) ? 14 : 0);
 function uebersicht() {
   const { trainings } = Z.a;
@@ -147,12 +148,12 @@ function uebersicht() {
   let reihen = "";
   for (const seite of [0, 1]) {
     const hier = zugeordnet.filter((z) => MUSKELN[z.g.muskel].seite === seite).sort((a, b) => folge.indexOf(a.g.muskel) - folge.indexOf(b.g.muskel));
-    const hoehe = Math.max(FIGUR, hier.reduce((h, z) => h + zeilenhoehe(z.g.name), 0) + 6);
+    const hoehe = Math.max(FIGUR, hier.reduce((h, z) => h + zeilenhoehe(vollName(z.g)), 0) + 6);
     figuren += figur(seite, y0, hell[seite]);
     reihen += hier
       .map(
-        (z) => `<button class="reihe" data-seite="${seite}" data-muskel="${z.g.muskel}" data-oben="${y0}" data-hoehe="${hoehe}" data-zeile="${zeilenhoehe(z.g.name)}" style="${farbe(z.g)}" data-a="${z.sicher ? "geraet" : "pruefen"}" data-x="${z.sicher ? z.geraet : z.saetze[0].i}">
-<span class="n ${zweizeilig(z.g.name) ? "lang" : ""}">${esc(z.g.name).replace(" (", " <br>(")}</span><span class="w">${zahl(z.best.kg)}<i>kg</i><u>× ${z.best.wdh}</u>${z.sicher ? punkte(z, 3) : `<span class="marke">Prüfen</span>`}</span></button>`,
+        (z) => `<button class="reihe" data-seite="${seite}" data-muskel="${z.g.muskel}" data-oben="${y0}" data-hoehe="${hoehe}" data-zeile="${zeilenhoehe(vollName(z.g))}" style="${farbe(z.g)}" data-a="${z.sicher ? "geraet" : "pruefen"}" data-x="${z.sicher ? z.geraet : z.saetze[0].i}">
+<span class="n ${zweizeilig(vollName(z.g)) ? "lang" : ""}">${mitNummer(z.g).replace(" (", " <br>(")}</span><span class="w">${zahl(z.best.kg)}<i>kg</i><u>× ${z.best.wdh}</u>${z.sicher ? punkte(z, 3) : `<span class="marke">Prüfen</span>`}</span></button>`,
       )
       .join("");
     y0 += hoehe + 6;
@@ -166,7 +167,7 @@ function uebersicht() {
       ? `<h2 class="abstand">Noch ohne Gerät</h2><div class="liste">${rest
           .map(
             (z) =>
-              `<button class="eintrag" data-a="pruefen" data-x="${z.saetze[0].i}"><span class="mitte"><b>${esc(geraet(z.geraet)?.name ?? satzText(z.saetze.length))}</b><small>${z.saetze.map((s) => `${zahl(s.kg)} × ${s.wdh}`).join(", ")}</small></span><span class="marke">Prüfen</span></button>`,
+              `<button class="eintrag" data-a="pruefen" data-x="${z.saetze[0].i}"><span class="mitte"><b>${geraet(z.geraet) ? mitNummer(geraet(z.geraet)) : satzText(z.saetze.length)}</b><small>${z.saetze.map((s) => `${zahl(s.kg)} × ${s.wdh}`).join(", ")}</small></span><span class="marke">Prüfen</span></button>`,
           )
           .join("")}</div>`
       : "")
@@ -316,10 +317,10 @@ function geraetBlatt(id) {
     if (!g || g.weg) return null;
     const v = Z.a.verlauf[id] ?? [];
     const v0 = v[0];
-    return `<div style="${farbe(g)}">${titel(esc(g.name))}
+    return `<div style="${farbe(g)}">${titel(mitNummer(g))}
 ${v0 ? `<div class="gross">${zahl(v0.best.kg)}<i>kg</i><u>× ${v0.best.wdh}</u></div><p class="satztext">${punkte(v0)}Satz ${v0.best.nr} von ${v0.von}, ${mittel(v0.start)}</p>` : `<p class="hinweis">Mit diesem Gerät gibt es noch keinen Satz.</p>`}
 ${g.notiz ? `<p class="hinweis" style="color:#fff;white-space:pre-line">${esc(g.notiz)}</p>` : ""}
-${g.nummer || g.marke ? `<p class="hinweis">${[g.nummer && `Nr. ${esc(g.nummer)}`, esc(g.marke)].filter(Boolean).join(", ")}</p>` : ""}
+${g.marke ? `<p class="hinweis">${esc(g.marke)}</p>` : ""}
 ${verlaufBild(v)}
 ${v
   .map(

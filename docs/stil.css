@@ -84,6 +84,6 @@ textarea{min-height:84px;resize:vertical}
 #meldung:empty{display:none}
 @media (max-width:396px){h1{font-size:23px}.kopf .zeile{font-size:14.5px}.stand{font-size:14px}.reihe{right:12px}.reihe .n{font-size:16px}.reihe .w{font-size:41px;line-height:1.1}.reihe .w u{font-size:28px;margin-left:6px}.reihe .w i{font-size:13px;margin-left:2px}.reihe .marke{font-size:14px;padding:5px 6px}}
 @media (max-width:374px){.reihe .w>i{display:none}.wechsel h1{font-size:21px}}
-.reihe .n.lang{font-size:15px;line-height:16px}.reihe .n:not(.lang) br{display:none}
+.reihe .n.lang{white-space:normal;max-height:32px;font-size:15px;line-height:16px}.reihe .n:not(.lang) br{display:none}
 @media (max-width:396px){.reihe .n.lang{font-size:14px}}
 .gfoto.produkt{height:300px;max-height:none;object-fit:contain;background:#fff}
