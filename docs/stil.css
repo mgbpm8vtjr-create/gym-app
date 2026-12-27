@@ -76,7 +76,7 @@ textarea{min-height:84px;resize:vertical}
 .zaehler button{height:72px;display:grid;place-items:center;font:700 40px/1 Barlow}
 .zaehler input:not([type=checkbox]):not([type=file]){border:0;background:none;text-align:center;font:700 54px/1 Zahl;margin:0;padding:0;height:72px}
 .schalter{display:flex;align-items:center;justify-content:space-between;min-height:54px;margin-top:10px}.schalter input{width:26px;height:26px;accent-color:#fff}
-.wahl{display:grid;gap:8px;margin-top:12px}.wahl .knopf{justify-content:flex-start;gap:12px;min-height:58px}.wahl .knopf small{margin-left:auto;font-weight:500;font-size:15px;opacity:.8}
+.wahl{display:grid;gap:8px;margin-top:12px}.wahl .knopf{justify-content:flex-start;text-align:left;gap:12px;min-height:58px}.wahl .knopf small{margin-left:auto;font-weight:500;font-size:15px;opacity:.8}
 .uebung{padding:12px 0;border-bottom:1px solid #ffffff1f}.uebung .oben{display:flex;align-items:center;gap:8px}.uebung .oben b{flex:1;font-size:18px}.uebung .oben button{width:42px;height:42px;display:grid;place-items:center}
 .uebung .felder{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.uebung .felder label{margin-top:6px;font-weight:500;font-size:14px;color:var(--leise)}.uebung .felder input:not([type=checkbox]):not([type=file]){font:700 26px Zahl;text-align:center;min-height:50px;padding:4px;color:#fff}
 .ziel{display:flex;justify-content:space-between;align-items:center;gap:12px}

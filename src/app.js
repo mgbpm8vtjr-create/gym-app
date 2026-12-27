@@ -30,7 +30,8 @@ const I = {
 
 const Z = { garmin: null, nutzer: leer(), stand: null, zugang: null, a: { trainings: [], verlauf: {} }, seite: "uebersicht", t: 0, planTag: null, bearbeiten: false, laeuft: false };
 let blatt = null; // Funktion, die das offene Blatt zeichnet
-const geraete = () => aktiv(Z.nutzer.geraete).sort((a, b) => a.name.localeCompare(b.name, "de"));
+const geraete = () => aktiv(Z.nutzer.geraete).sort((a, b) => !a.nummer - !b.nummer || (a.nummer ?? "").localeCompare(b.nummer ?? "", "de", { numeric: true }) || a.name.localeCompare(b.name, "de"));
+const mitNummer = (g) => esc([g.nummer, g.name].filter(Boolean).join(" "));
 const geraet = (id) => (Z.nutzer.geraete[id] ? { id, ...Z.nutzer.geraete[id] } : null);
 const gruppeVon = (g) => MUSKELN[g?.muskel]?.gruppe;
 const farbe = (g) => (gruppeVon(g) ? `--c:${GRUPPEN[gruppeVon(g)].farbe}` : "");
@@ -278,7 +279,7 @@ function geraeteSeite() {
           `<h2 class="abstand">${name}</h2><div class="liste" style="margin-top:4px">${liste
             .map((g) => {
               const v = Z.a.verlauf[g.id]?.[0];
-              return `<button class="eintrag" style="${farbe(g)}" data-a="geraet" data-x="${g.id}">${bildTag(g, "bild") || `<span class="farbe"></span>`}<span class="mitte"><b>${esc(g.name)}</b><small>${[g.nummer && `Nr. ${esc(g.nummer)}`, v && `zuletzt ${kurz(v.start)}`].filter(Boolean).join(", ") || "Noch kein Satz"}</small></span>${v ? `<span class="zahl">${zahl(v.best.kg)}<small>× ${v.best.wdh}</small></span>` : ""}</button>`;
+              return `<button class="eintrag" style="${farbe(g)}" data-a="geraet" data-x="${g.id}">${bildTag(g, "bild") || `<span class="farbe"></span>`}<span class="mitte"><b>${mitNummer(g)}</b><small>${[v && `zuletzt ${kurz(v.start)}`].filter(Boolean).join(", ") || "Noch kein Satz"}</small></span>${v ? `<span class="zahl">${zahl(v.best.kg)}<small>× ${v.best.wdh}</small></span>` : ""}</button>`;
             })
             .join("")}</div>`,
       )
@@ -354,7 +355,7 @@ ${g.id ? `<button class="knopf weg weit" data-a="geraetWeg">Gerät löschen</but
 function wahlKnoepfe(rang, aktion, gewaehlt) {
   const alle = geraete();
   const vorn = rang.filter((id) => alle.some((g) => g.id === id)).slice(0, 3);
-  const knopf = (g) => `<button class="knopf" style="${farbe(g)}" data-a="${aktion}" data-x="${g.id}"><span class="farbe" style="height:28px"></span>${esc(g.name)}${g.id === gewaehlt ? "<small>Vorschlag</small>" : ""}</button>`;
+  const knopf = (g) => `<button class="knopf" style="${farbe(g)}" data-a="${aktion}" data-x="${g.id}"><span class="farbe" style="height:28px"></span><span>${mitNummer(g)}</span>${g.id === gewaehlt ? "<small>Vorschlag</small>" : ""}</button>`;
   const rest = alle.filter((g) => !vorn.includes(g.id));
   return `<div class="wahl">${vorn.map((id) => knopf(geraet(id))).join("")}</div>${rest.length ? `<h2 class="abstand">Andere Geräte</h2><div class="wahl">${rest.map(knopf).join("")}</div>` : ""}<button class="knopf weit" data-a="geraetNeu">Neues Gerät anlegen</button>`;
 }
@@ -385,7 +386,7 @@ function satzBlatt() {
   return `${titel("Satz korrigieren")}
 ${feld("kg", "Gewicht in kg", 2.5)}${feld("wdh", "Wiederholungen", 1)}
 <p class="hinweis">Garmin sagt: ${zahl(s.roh.kg)} kg × ${s.roh.wdh}</p>
-<label>Gerät<select data-w="satz" data-f="geraet"><option value="">Kein Gerät</option>${geraete().map((g) => `<option value="${g.id}" ${g.id === s.geraet ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
+<label>Gerät<select data-w="satz" data-f="geraet"><option value="">Kein Gerät</option>${geraete().map((g) => `<option value="${g.id}" ${g.id === s.geraet ? "selected" : ""}>${mitNummer(g)}</option>`).join("")}</select></label>
 <label class="schalter">Aufwärmsatz<input type="checkbox" data-w="satz" data-f="warm" ${s.warm ? "checked" : ""}></label>
 <button class="knopf voll weit" data-a="satzSpeichern">Satz speichern</button>
 <button class="knopf weg weit" data-a="satzWeg">Satz ausblenden</button>`;
