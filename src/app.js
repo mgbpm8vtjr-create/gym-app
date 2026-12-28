@@ -1,7 +1,7 @@
 import KOERPER from "./koerper.json";
 import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
-import { hatPuls, pulsSatz, pulsVerlauf } from "./puls.js";
+import { VERGLEICH, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
 import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
 
 const $ = (s, w = document) => w.querySelector(s);
@@ -133,6 +133,25 @@ function pulsStreifen(t, davor) {
   if (!hatPuls(t)) return "";
   const vorher = davor?.belastung ? `, ${kurz(davor.start)}: ${davor.belastung}` : "";
   return `<section class="puls">${pulsVerlauf(t, (z) => GRUPPEN[gruppeVon(geraet(z.geraet))]?.farbe ?? "#fff")}<div class="werte">${wert(t.puls, "Puls im Schnitt")}${wert(t.pulsMax, "höchster Puls")}${t.belastung ? wert(t.belastung, `Belastung${vorher}`) : ""}</div></section>`;
+}
+
+/** Vergleicht Satz 1, 2, 3 … über die letzten fünf Trainings mit diesem Gerät. */
+function vergleich(v) {
+  const mit = v
+    .filter((e) => e.sicher)
+    .map((e) => ({ e, t: Z.a.trainings.find((x) => x.id === e.training) }))
+    .filter(({ t }) => hatPuls(t))
+    // Die Farbe hängt am Training, nicht am Platz in der Liste. So bleibt sie, wenn ein neues dazukommt.
+    .map((m, i, alle) => ({ ...m, farbe: VERGLEICH[(alle.length - 1 - i) % VERGLEICH.length] }))
+    .slice(0, VERGLEICH.length);
+  if (mit.length < 2) return "";
+  const anzahl = Math.max(...mit.map(({ e }) => e.saetze.length));
+  const nr = Math.min(Z.vergleichSatz ?? 0, anzahl - 1);
+  const liste = mit.map(({ e, t, farbe }, i) => ({ t, s: e.saetze[nr], farbe, neu: i === 0 })).filter(({ s }) => s?.puls && s.dauer);
+  return `<section class="abstand"><h2>Puls im Vergleich</h2>
+<div class="satzwahl">${Array.from({ length: anzahl }, (_, i) => `<button data-a="vergleichSatz" data-x="${i}" aria-pressed="${i === nr}">Satz ${i + 1}</button>`).join("")}</div>
+<div class="feld">${pulsVergleich([...liste].reverse())}</div><p class="hinweis">Im hellen Feld arbeitest du am Satz. Es ist bei jedem Training gleich breit, damit du die Kurven vergleichen kannst. Wie lange der Satz wirklich gedauert hat, steht unter „Dauer“.</p>
+<table class="legende"><thead><tr><th>Training</th><th>Satz ${nr + 1}</th><th>Dauer</th><th>höchster Puls</th></tr></thead><tbody>${liste.map(({ t, s, farbe }) => `<tr><td><i style="background:${farbe}"></i>${mittel(t.start).replace(/ \d{4}$/, "")}</td><td>${zahl(s.kg)} × ${s.wdh}</td><td>${s.dauer} s</td><td>${s.puls.max}</td></tr>`).join("")}</tbody></table></section>`;
 }
 
 function satzAnsicht(training, i) {
@@ -410,6 +429,7 @@ ${v
   .join("")}
 ${v.length ? `<p class="hinweis">Tippe einen Satz an, um ihn genau zu sehen oder zu korrigieren.</p>` : ""}
 ${bildTag(g, "gfoto")}
+${vergleich(v)}
 <button class="knopf weit abstand" data-a="geraetBearbeiten" data-x="${id}">Gerät bearbeiten</button></div>`;
   };
 }
@@ -685,6 +705,10 @@ const A = {
   uebungHoch: (x) => uebungen((l) => l.splice(+x - 1, 0, ...l.splice(+x, 1))),
   uebungRunter: (x) => uebungen((l) => l.splice(+x + 1, 0, ...l.splice(+x, 1))),
   uebungWeg: (x) => uebungen((l) => l.splice(+x, 1)),
+  vergleichSatz: (x) => {
+    Z.vergleichSatz = +x;
+    zeichnen();
+  },
   satzAnsicht: (x, d) => oeffnen(satzAnsicht(+x, +d.i)),
   aufklappen: (x) => {
     Z.auf = Z.auf === x ? null : x;

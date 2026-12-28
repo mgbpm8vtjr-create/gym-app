@@ -105,3 +105,8 @@ textarea{min-height:84px;resize:vertical}
 .satzpuls{display:block;width:100%}.satzpuls text{font:700 14px Barlow;fill:#fff}.satzpuls .leise{fill:var(--leise);font-weight:500}
 .pulstitel{font-size:17px;font-weight:700;margin:20px 0 8px}
 .pulszeile{display:grid;grid-template-columns:96px 1fr 62px;gap:12px;align-items:center;width:100%}.pulszeile .satz{text-align:center;padding:0}.pulszeile .hoch{font-size:12px;line-height:1.05;color:var(--leise)}.pulszeile .hoch b{display:block;font:700 25px/1 Zahl;color:#fff}
+
+.satzwahl{display:flex;gap:8px;margin:12px 0}.satzwahl button{flex:1;min-height:46px;border-radius:6px;background:var(--flaeche);font-weight:700;text-align:center}.satzwahl [aria-pressed=true]{background:#fff;color:var(--grund)}
+.feld{background:var(--tief);border-radius:8px;padding:10px 6px 4px}.vergleich{display:block;width:100%}.vergleich text{font:500 12.5px Barlow;fill:var(--leise)}.vergleich path{fill:none}.vergleich .gitter{stroke:#ffffff1a}.vergleich .kurve{stroke-linejoin:round;stroke-linecap:round}
+.legende{width:100%;border-collapse:collapse;margin-top:10px}.legende th{vertical-align:bottom;line-height:1.15;font-size:14px;font-weight:500;color:var(--leise);text-align:right;padding:4px 0}.legende td{white-space:nowrap;font:700 22px/1 Zahl;text-align:right;padding:9px 0;border-top:1px solid #ffffff1f}.legende th:first-child,.legende td:first-child{text-align:left}.legende td:first-child{font:700 17px Barlow;white-space:nowrap}.legende th:last-child{width:76px}.legende :is(th,td)+*{padding-left:12px}.legende i{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:10px;vertical-align:middle}
+.vergleich .arbeit{fill:#fff;opacity:.09}.vergleich .stark{fill:#fff;font-weight:700}.vergleich .ruhe{opacity:.5}

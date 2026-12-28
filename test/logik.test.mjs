@@ -1,3 +1,4 @@
+import { pulsVergleich } from "../src/puls.js";
 import test from "node:test"; import assert from "node:assert/strict";
 import * as L from "../src/logik.js";
 const T=(id,start,rows)=>({id,art:"kraft",start,saetze:rows.map(([kg,wdh,v],i)=>({i,kg,wdh,vorschlaege:v??[]}))});
@@ -49,4 +50,13 @@ test("freie Übungen ändern die Vorschläge erst nach der ersten Bestätigung",
 test("ältere Trainings lassen sich ausblenden",()=>{
   const g={aktivitaeten:[T(1,"2026-01-01",[[35,8]]),T(2,"2026-01-08",[[40,8]])]};
   assert.deepEqual(L.auswerten(g,L.leer(),"2026-01-08").trainings.map((t)=>t.id),[2]); assert.equal(L.auswerten(g,L.leer()).trainings.length,2);
+});
+
+test("Pulsvergleich: der Satz liegt bei jeder Dauer auf demselben Abschnitt", () => {
+  const training = (dauer) => ({ t: { kurve: { schritt: 5, werte: Array.from({ length: 60 }, (_, i) => 100 + i).join(",") } }, s: { ab: 60, dauer }, farbe: "#fff" });
+  const svg = pulsVergleich([training(20), training(63)]);
+  const saetze = [...svg.matchAll(/class="kurve " d="M([\d.]+) [^"]*L([\d.]+) /g)].map((m) => [m[1], m[2]]);
+  assert.equal(saetze.length, 2);
+  assert.deepEqual(saetze[0], saetze[1]);
+  assert.doesNotMatch(svg, /NaN|undefined/);
 });
