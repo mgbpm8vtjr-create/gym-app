@@ -44,12 +44,35 @@ async function anmelden(schluessel) {
   return json.access_token ?? json.accessToken ?? json.token;
 }
 
-export function saetzeLesen(bytes) {
+const rund = (x) => (x == null ? null : Math.round(x));
+
+/** Ab hier zeigt die App Trainings. Fehlt bei ihnen der Puls noch, wird die Datei einmal nachgeladen. */
+const PULS_AB = "2026-12-22";
+const SCHRITT = 5;
+
+/** Puls je Sekunde seit Beginn der Aufzeichnung, ohne die Aussetzer, in denen die Uhr viel zu wenig misst. */
+function pulsLesen(records) {
+  const roh = records.filter((r) => r.timestamp && r.heartRate > 0);
+  if (!roh.length) return null;
+  const beginn = +records.find((r) => r.timestamp).timestamp;
+  const mitte = roh.map((r) => r.heartRate).sort((a, b) => a - b)[roh.length >> 1];
+  const je = new Map(roh.filter((r) => r.heartRate > mitte * 0.65).map((r) => [Math.round((r.timestamp - beginn) / 1000), r.heartRate]));
+  const nahe = (sek) => [0, -1, 1, -2, 2, -3, 3].map((d) => je.get(sek + d)).find((p) => p) ?? null;
+  return {
+    beginn,
+    nahe,
+    hoechster: (von, bis) => [...je].reduce((m, [k, p]) => (k >= von && k <= bis && p > m ? p : m), 0) || null,
+    kurve: { schritt: SCHRITT, werte: Array.from({ length: Math.floor(Math.max(...je.keys()) / SCHRITT) + 1 }, (_, i) => nahe(i * SCHRITT) ?? "").join(",") },
+  };
+}
+
+export function trainingLesen(bytes) {
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const dateien = zip ? Object.values(unzipSync(bytes)) : [bytes];
   const fit = dateien.find((d) => Decoder.isFIT(Stream.fromByteArray(d)));
-  if (!fit) return [];
+  if (!fit) return { saetze: [], kurve: null, belastung: null };
   const { messages } = new Decoder(Stream.fromByteArray(fit)).read();
+  const puls = pulsLesen(messages.recordMesgs ?? []);
   const out = [];
   let i = -1;
   for (const s of messages.setMesgs ?? []) {
@@ -60,18 +83,25 @@ export function saetzeLesen(bytes) {
     // Die Nummer zählt auch leere Sätze mit. So zeigen Korrekturen immer auf denselben Satz.
     i++;
     if (!s.repetitions) continue;
-    out.push({
+    const satz = {
       i,
       kg: s.weight ?? null,
       wdh: s.repetitions,
       dauer: Math.round(s.duration ?? 0),
       vorschlaege: (s.category ?? []).filter((k) => typeof k === "string" && k !== "unknown"),
-    });
+    };
+    if (puls && s.startTime) {
+      const ab = Math.round((s.startTime - puls.beginn) / 1000);
+      const ende = ab + satz.dauer;
+      // Der Puls steigt nach dem letzten Zug noch kurz weiter, deshalb zählen 20 Sekunden danach mit.
+      const max = puls.hoechster(ab, ende + 20);
+      satz.ab = ab;
+      if (max) satz.puls = { start: puls.nahe(ab), max, danach: puls.nahe(ende + 60) };
+    }
+    out.push(satz);
   }
-  return out;
+  return { saetze: out, kurve: puls?.kurve ?? null, belastung: rund(messages.sessionMesgs?.[0]?.trainingLoadPeak) };
 }
-
-const rund = (x) => (x == null ? null : Math.round(x));
 
 /** Ergänzt den bisherigen Stand um neue Aktivitäten. Liefert null, wenn es nichts Neues gibt. */
 export async function abholen(schluessel, alt) {
@@ -86,7 +116,9 @@ export async function abholen(schluessel, alt) {
     let unbekannt = 0;
     for (const a of liste) {
       const welche = art(a.activityType?.typeKey);
-      if (!welche || bekannt.has(a.activityId)) continue;
+      const da = bekannt.get(a.activityId);
+      const pulsFehlt = da?.art === "kraft" && da.start >= PULS_AB && da.kurve === undefined;
+      if (!welche || (da && !pulsFehlt)) continue;
       const eintrag = {
         id: a.activityId,
         art: welche,
@@ -99,7 +131,7 @@ export async function abholen(schluessel, alt) {
       };
       if (welche === "kraft") {
         const datei = await anfrage(`/download-service/files/activity/${a.activityId}`, { headers: kopf });
-        eintrag.saetze = saetzeLesen(new Uint8Array(await datei.arrayBuffer()));
+        Object.assign(eintrag, trainingLesen(new Uint8Array(await datei.arrayBuffer())));
       }
       bekannt.set(eintrag.id, eintrag);
       unbekannt++;

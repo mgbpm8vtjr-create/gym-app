@@ -1,6 +1,7 @@
 import KOERPER from "./koerper.json";
 import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
+import { hatPuls, pulsSatz, pulsVerlauf } from "./puls.js";
 import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
 
 const $ = (s, w = document) => w.querySelector(s);
@@ -125,6 +126,31 @@ function figur(seite, y, hell) {
     .join("")}</g>`;
 }
 
+// ---------- Puls ----------
+
+const wert = (zahlText, text) => `<span><b>${zahlText ?? "–"}</b>${text}</span>`;
+function pulsStreifen(t, davor) {
+  if (!hatPuls(t)) return "";
+  const vorher = davor?.belastung ? `, ${kurz(davor.start)}: ${davor.belastung}` : "";
+  return `<section class="puls">${pulsVerlauf(t, (z) => GRUPPEN[gruppeVon(geraet(z.geraet))]?.farbe ?? "#fff")}<div class="werte">${wert(t.puls, "Puls im Schnitt")}${wert(t.pulsMax, "höchster Puls")}${t.belastung ? wert(t.belastung, `Belastung${vorher}`) : ""}</div></section>`;
+}
+
+function satzAnsicht(training, i) {
+  return () => {
+    const t = Z.a.trainings.find((x) => x.id === training);
+    const z = t?.zeilen.find((x) => x.saetze.some((s) => s.i === i));
+    const nr = z?.saetze.findIndex((s) => s.i === i);
+    const s = z?.saetze[nr];
+    if (!s?.puls) return null;
+    const g = geraet(z.geraet);
+    return `<div style="${farbe(g)}">${titel(g ? mitNummer(g) : "Satz")}
+<div class="gross">${zahl(s.kg)}<i>kg</i><u>× ${s.wdh}</u></div><p class="satztext">Satz ${nr + 1} von ${z.saetze.length}, ${mittel(t.start)}</p>
+<h3 class="pulstitel">Puls</h3>${pulsSatz(t, s, true)}
+<div class="werte drei">${wert(s.puls.start, "beim Start")}${wert(s.puls.max, "höchster")}${wert(s.puls.danach, "nach 1 min Pause")}</div>
+<button class="knopf weit abstand" data-a="satz" data-x="${training}" data-i="${i}">Satz korrigieren</button></div>`;
+  };
+}
+
 // ---------- Übersicht ----------
 
 const FIGUR = 346;
@@ -165,6 +191,7 @@ function uebersicht() {
   return (
     kopf(lang(t.start), unter, pfeile) +
     fehler +
+    pulsStreifen(t, trainings[Z.t + 1]) +
     `<div class="karte" style="height:${y0}px"><svg class="fig" aria-hidden="true">${figuren}<g class="linien"></g></svg>${reihen}</div>` +
     (rest.length
       ? `<h2 class="abstand">Noch ohne Gerät</h2><div class="liste">${rest
@@ -367,13 +394,21 @@ ${g.notiz ? `<p class="hinweis" style="color:#fff;white-space:pre-line">${esc(g.
 ${g.marke ? `<p class="hinweis">${esc(g.marke)}</p>` : ""}
 ${verlaufBild(v)}
 ${v
-  .map(
-    (e) => `<div class="tag"><h3>${mittel(e.start)}${e.sicher ? "" : ", Zuordnung unsicher"}</h3><div class="saetze">${e.saetze
-      .map((s) => `<button class="satz ${s.i === e.best.i ? "best" : ""} ${s.warm ? "warm" : ""}" data-a="satz" data-x="${e.training}" data-i="${s.i}" aria-label="${zahl(s.kg)} Kilo, ${s.wdh} Wiederholungen${s.warm ? ", Aufwärmsatz" : ""}, korrigieren">${zahl(s.kg)} × ${s.wdh}</button>`)
-      .join("")}</div></div>`,
-  )
+  .map((e) => {
+    const t = Z.a.trainings.find((x) => x.id === e.training);
+    const mitPuls = hatPuls(t);
+    const knopf = (s) => {
+      const text = `${zahl(s.kg)} × ${s.wdh}`;
+      const klasse = `satz ${s.i === e.best.i ? "best" : ""} ${s.warm ? "warm" : ""}`;
+      const sagen = `${zahl(s.kg)} Kilo, ${s.wdh} Wiederholungen${s.warm ? ", Aufwärmsatz" : ""}`;
+      return mitPuls && s.puls
+        ? `<button class="pulszeile" data-a="satzAnsicht" data-x="${e.training}" data-i="${s.i}" aria-label="${sagen}, höchster Puls ${s.puls.max}"><span class="${klasse}">${text}</span>${pulsSatz(t, s, false)}<span class="hoch"><b>${s.puls.max}</b>höchster Puls</span></button>`
+        : `<button class="${klasse}" data-a="satz" data-x="${e.training}" data-i="${s.i}" aria-label="${sagen}, korrigieren">${text}</button>`;
+    };
+    return `<div class="tag"><h3>${mittel(e.start)}${e.sicher ? "" : ", Zuordnung unsicher"}</h3><div class="saetze">${e.saetze.map(knopf).join("")}</div></div>`;
+  })
   .join("")}
-${v.length ? `<p class="hinweis">Tippe einen Satz an, um ihn zu korrigieren.</p>` : ""}
+${v.length ? `<p class="hinweis">Tippe einen Satz an, um ihn genau zu sehen oder zu korrigieren.</p>` : ""}
 ${bildTag(g, "gfoto")}
 <button class="knopf weit abstand" data-a="geraetBearbeiten" data-x="${id}">Gerät bearbeiten</button></div>`;
   };
@@ -650,6 +685,7 @@ const A = {
   uebungHoch: (x) => uebungen((l) => l.splice(+x - 1, 0, ...l.splice(+x, 1))),
   uebungRunter: (x) => uebungen((l) => l.splice(+x + 1, 0, ...l.splice(+x, 1))),
   uebungWeg: (x) => uebungen((l) => l.splice(+x, 1)),
+  satzAnsicht: (x, d) => oeffnen(satzAnsicht(+x, +d.i)),
   aufklappen: (x) => {
     Z.auf = Z.auf === x ? null : x;
     zeichnen();

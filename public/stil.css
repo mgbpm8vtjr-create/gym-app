@@ -98,3 +98,10 @@ textarea{min-height:84px;resize:vertical}
 .stellen .haupt{fill:var(--c);background:var(--c)}.stellen .hilft{fill:color-mix(in srgb,var(--c) 45%,#647986);background:color-mix(in srgb,var(--c) 45%,#647986)}.fig .kante{fill:none;stroke:#2b3d49;stroke-width:2}
 .stellen p{display:flex;gap:10px;align-items:baseline;margin-top:9px;line-height:1.2}.stellen p b{font-size:19px}.stellen p i{flex:none;width:14px;height:14px;border-radius:4px;transform:translateY(1px)}
 .koerper .haar{fill:#4a606d}.koerper.tief svg{height:270px;clip-path:inset(0 max(0px,calc(50% - 64px)))}
+
+.puls{margin:10px 0 12px}.puls svg{display:block;width:100%}.puls path,.satzpuls path{fill:none;stroke:#fff;stroke-linejoin:round;stroke-linecap:round}
+.werte{display:flex;justify-content:space-between;gap:10px;margin-top:8px}.werte span{font-size:14px;line-height:1.2;color:var(--leise)}.werte b{display:block;font:700 30px/1 Zahl;color:#fff}
+.werte.drei b{font-size:40px}.werte.drei span{font-size:15px}
+.satzpuls{display:block;width:100%}.satzpuls text{font:700 14px Barlow;fill:#fff}.satzpuls .leise{fill:var(--leise);font-weight:500}
+.pulstitel{font-size:17px;font-weight:700;margin:20px 0 8px}
+.pulszeile{display:grid;grid-template-columns:96px 1fr 62px;gap:12px;align-items:center;width:100%}.pulszeile .satz{text-align:center;padding:0}.pulszeile .hoch{font-size:12px;line-height:1.05;color:var(--leise)}.pulszeile .hoch b{display:block;font:700 25px/1 Zahl;color:#fff}
