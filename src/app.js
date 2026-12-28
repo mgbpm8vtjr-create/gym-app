@@ -156,7 +156,7 @@ function satzAnsicht(training, i) {
 const FIGUR = 346;
 const REIHE = 68;
 // Lange Namen stehen in zwei Zeilen und brauchen mehr Platz.
-const zweizeilig = (name) => name.length > (innerWidth > 396 ? 24 : 19);
+const zweizeilig = (name) => name.length > (innerWidth > 396 ? 21 : 19);
 const zeilenhoehe = (name) => REIHE + (zweizeilig(name) ? 14 : 0);
 function uebersicht() {
   const { trainings } = Z.a;

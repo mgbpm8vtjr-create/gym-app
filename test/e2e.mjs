@@ -29,7 +29,7 @@ const h = await geraet(); await h.foto("0-start");
 await h.p.fill("#code", "FALSCH"); await h.p.click('[data-a="verbinden"]'); await h.p.waitForFunction(() => /gilt nicht/.test(document.querySelector("#meldung").textContent));
 await anmelden(h.p); await h.p.waitForTimeout(3600); await h.foto("1-uebersicht");
 // überlappen Zeilen oder ragt etwas hinaus?
-const pruefe = async (p) => p.evaluate(() => ({ breit: document.documentElement.scrollWidth - innerWidth, ueber: [...document.querySelectorAll(".reihe .w,.eintrag")].filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.querySelectorAll("u")].some((u) => { const n = u.nextElementSibling.getBoundingClientRect(); const r = u.getBoundingClientRect(); return u.getClientRects().length > 1 || r.right > n.left; })).map((e) => e.textContent) }));
+const pruefe = async (p) => p.evaluate(() => ({ kurz: [...document.querySelectorAll(".reihe .n")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent), breit: document.documentElement.scrollWidth - innerWidth, ueber: [...document.querySelectorAll(".reihe .w,.eintrag")].filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.querySelectorAll("u")].some((u) => { const n = u.nextElementSibling.getBoundingClientRect(); const r = u.getBoundingClientRect(); return u.getClientRects().length > 1 || r.right > n.left; })).map((e) => e.textContent) }));
 console.log("Layout 402", await pruefe(h.p));
 await h.p.click(".reihe >> nth=0"); await h.p.waitForTimeout(150); await h.foto("2-geraet"); await h.p.click(".blatt .zu");
 await h.p.click('[data-a="training"][aria-label^="Früheres"]'); await h.p.waitForTimeout(150); await h.foto("3-frueher");
@@ -37,7 +37,7 @@ const offen = h.p.locator('.reihe[data-a="pruefen"]'); const vorher = await offe
 if (vorher) { await offen.first().click(); await h.p.waitForTimeout(150); await h.foto("4-pruefen"); await h.p.click('.blatt [data-a="zuordnen"] >> nth=0'); await ruhe(h.p); assert.ok((await offen.count()) < vorher); }
 const mitKg = () => Object.values(lade("nutzer.json").korrekturen).filter((k) => k.kg != null).length; const kgVorher = mitKg();
 // Satz korrigieren
-await h.p.click('.reihe[data-a="geraet"] >> nth=0'); await h.p.click(".blatt .satz >> nth=0"); await h.p.click('[data-a="schritt"][data-f="kg"][data-x="2.5"]'); await h.p.waitForTimeout(100); await h.foto("5-satz"); await h.p.click('[data-a="satzSpeichern"]');
+await h.p.click('.reihe[data-a="geraet"] >> nth=0'); await h.p.click(".blatt .satz >> nth=0"); if (await h.p.locator('.blatt .pulstitel').count()) await h.p.click('.blatt [data-a="satz"]'); await h.p.click('[data-a="schritt"][data-f="kg"][data-x="2.5"]'); await h.p.waitForTimeout(100); await h.foto("5-satz"); await h.p.click('[data-a="satzSpeichern"]');
 await ruhe(h.p); assert.equal(mitKg(), kgVorher + 1);
 // Garmin liefert neu: Korrektur bleibt
 const g = lade("garmin.json"); g.aktivitaeten.push({ id: 1, art: "kiten", name: "Kite", start: "2026-10-10 13:52:21", dauer: 687, puls: 136, pulsMax: 164, distanz: 517 }); repo.set("garmin.json", Buffer.from(JSON.stringify(g)));
@@ -55,5 +55,5 @@ await h.p.click('[data-x="geraete"]'); await h.p.click('[data-a="aufklappen"][da
 await h.p.click('[data-x="andere"]'); await h.p.waitForTimeout(100); await h.foto("11-andere");
 // offline: neu starten, ändern, wieder online
 await h.p.evaluate(() => navigator.serviceWorker.ready); await h.p.waitForTimeout(500); await h.ctx.unrouteAll(); await h.ctx.setOffline(true); await h.p.reload(); await h.p.waitForSelector(".karte"); assert.ok(await h.p.locator(".reihe").count()); await h.p.click('[data-x="plan"]'); assert.ok(await h.p.getByText("Oberkörper").count()); await h.p.click('[data-x="uebersicht"]'); await h.p.click(".stand"); await h.p.waitForFunction(() => /Kein Netz/.test(document.querySelector("#meldung").textContent), null, { timeout: 8000 }).catch(async () => { throw new Error("keine Offline-Meldung: " + (await h.p.textContent(".stand"))); }); await h.foto("12-offline");
-await Promise.all([[375, 667], [393, 852], [430, 932], [360, 740]].map(async ([w, hh]) => { const k = await geraet({ width: w, height: hh }); await anmelden(k.p); const l = await pruefe(k.p); console.log("Layout", w, l); assert.deepEqual(l, { breit: 0, ueber: [] }); await k.foto(`13-${w}`); await k.ctx.close(); }));
+await Promise.all([[375, 667], [393, 852], [430, 932], [360, 740]].map(async ([w, hh]) => { const k = await geraet({ width: w, height: hh }); await anmelden(k.p); const l = await pruefe(k.p); console.log("Layout", w, l); assert.deepEqual(l, { kurz: [], breit: 0, ueber: [] }); await k.foto(`13-${w}`); await k.ctx.close(); }));
 console.log("Seitenfehler:", fehler); assert.equal(fehler.length, 0); await b.close(); srv.close(); console.log("alles ok");
