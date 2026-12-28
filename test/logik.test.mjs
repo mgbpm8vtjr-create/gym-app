@@ -46,3 +46,7 @@ test("freie Übungen ändern die Vorschläge erst nach der ersten Bestätigung",
   n.geraete.f={name:"Kurzhantel Curls",muskel:"bizeps",frei:true,upd:1}; assert.deepEqual(L.auswerten(g,n),vorher);
   n.korrekturen["2:1"]={geraet:"f",upd:1}; assert.equal(L.auswerten(g,n).verlauf.f.length,1);
 });
+test("ältere Trainings lassen sich ausblenden",()=>{
+  const g={aktivitaeten:[T(1,"2026-01-01",[[35,8]]),T(2,"2026-01-08",[[40,8]])]};
+  assert.deepEqual(L.auswerten(g,L.leer(),"2026-01-08").trainings.map((t)=>t.id),[2]); assert.equal(L.auswerten(g,L.leer()).trainings.length,2);
+});

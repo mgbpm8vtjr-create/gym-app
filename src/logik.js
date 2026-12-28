@@ -246,8 +246,9 @@ export function schwerster(liste) {
 }
 
 /** Alles, was die Oberfläche braucht: je Training die Geräte mit schwerstem Satz, je Gerät der Verlauf. */
-export function auswerten(garmin, nutzer) {
-  const kraft = (garmin?.aktivitaeten ?? []).filter((a) => a.art === "kraft").sort((a, b) => (a.start < b.start ? 1 : -1));
+/** `ab` blendet ältere Krafttrainings aus, sie zählen dann auch beim Lernen nicht mit. */
+export function auswerten(garmin, nutzer, ab = "") {
+  const kraft = (garmin?.aktivitaeten ?? []).filter((a) => a.art === "kraft" && a.start >= ab).sort((a, b) => (a.start < b.start ? 1 : -1));
   const wissen = lernen(kraft, nutzer);
   const verlauf = {};
   const trainings = kraft.map((t) => {

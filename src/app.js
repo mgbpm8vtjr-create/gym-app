@@ -29,6 +29,8 @@ const I = {
   weg: svg('<path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13"/>'),
 };
 
+// Ältere Trainings hat niemand zugeordnet, sie bleiben in garmin.json, erscheinen aber nicht.
+const AB = "2026-12-22";
 const Z = { garmin: null, nutzer: leer(), stand: null, zugang: null, a: { trainings: [], verlauf: {} }, seite: "uebersicht", t: 0, planTag: null, bearbeiten: false, laeuft: false };
 let blatt = null; // Funktion, die das offene Blatt zeichnet
 const geraete = () => aktiv(Z.nutzer.geraete).sort((a, b) => !a.nummer - !b.nummer || (a.nummer ?? "").localeCompare(b.nummer ?? "", "de", { numeric: true }) || a.name.localeCompare(b.name, "de"));
@@ -47,7 +49,7 @@ async function aendern(teil, id, neu) {
   await sichern();
 }
 async function sichern() {
-  Z.a = auswerten(Z.garmin, Z.nutzer);
+  Z.a = auswerten(Z.garmin, Z.nutzer, AB);
   zeichnen();
   await schreib("nutzer", Z.nutzer);
   clearTimeout(warten);
@@ -83,7 +85,7 @@ async function laden() {
   const [garmin, nutzer, stand, zugang] = await Promise.all(["garmin", "nutzer", "stand", "zugang"].map(lies));
   // Was währenddessen getippt wurde, steht schon in Z.nutzer und darf nicht verloren gehen.
   Object.assign(Z, { garmin, stand, zugang, nutzer: zusammenfuehren(Z.nutzer, nutzer ?? leer()) });
-  Z.a = auswerten(garmin, Z.nutzer);
+  Z.a = auswerten(garmin, Z.nutzer, AB);
 }
 
 let meldungsZeit;
