@@ -3,6 +3,8 @@ import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zus
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
 import { VERGLEICH, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
 import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
+import { tippsZu } from "./ablauf.js";
+import { TAGE, hauptteil, naechsterTag, vorschlag } from "./tage.js";
 
 const $ = (s, w = document) => w.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -32,7 +34,7 @@ const I = {
 
 // Ältere Trainings hat niemand zugeordnet, sie bleiben in garmin.json, erscheinen aber nicht.
 const AB = "2026-12-22";
-const Z = { garmin: null, nutzer: leer(), stand: null, zugang: null, a: { trainings: [], verlauf: {} }, seite: "uebersicht", t: 0, planTag: null, bearbeiten: false, laeuft: false };
+const Z = { garmin: null, nutzer: leer(), stand: null, zugang: null, a: { trainings: [], verlauf: {} }, seite: "uebersicht", t: 0, nachtrag: null, tag: null, laeuft: false };
 let blatt = null; // Funktion, die das offene Blatt zeichnet
 const geraete = () => aktiv(Z.nutzer.geraete).sort((a, b) => !a.nummer - !b.nummer || (a.nummer ?? "").localeCompare(b.nummer ?? "", "de", { numeric: true }) || a.name.localeCompare(b.name, "de"));
 const vollName = (g) => [g.nummer, g.name].filter(Boolean).join(" ");
@@ -261,56 +263,93 @@ function linienZiehen() {
   $(".linien", karte).innerHTML = linien;
 }
 
-// ---------- Plan ----------
+// ---------- Aktuelles Training ----------
 
-const letzterWert = (id) => {
-  const v = Z.a.verlauf[id]?.[0];
-  return v ? `${zahl(v.best.kg)} kg × ${v.best.wdh}` : "noch nie";
+const PAUSE = 3 * 3600_000; // So lange nach dem letzten Tipp gehört der nächste noch zum selben Training.
+const uhr = (ms) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const letztes = (id) => Z.a.verlauf[id]?.find((e) => e.sicher);
+const tageHer = (start) => {
+  const n = Math.round((new Date().setHours(0, 0, 0, 0) - datum(start).setHours(0, 0, 0, 0)) / 86400_000);
+  return n < 1 ? "heute" : n === 1 ? "gestern" : `vor ${n} Tagen`;
 };
-function plan() {
-  const tage = aktiv(Z.nutzer.plan).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
-  const tag = tage.find((t) => t.id === Z.planTag);
-  if (!tag) {
-    return (
-      kopf("Trainingsplan") +
-      (tage.length
-        ? `<div class="liste">${tage.map((t) => `<button class="eintrag" data-a="tag" data-x="${t.id}"><span class="mitte"><b>${esc(t.name)}</b><small>${t.uebungen.length ? t.uebungen.map((u) => esc(geraet(u.geraet)?.name ?? "Gelöschtes Gerät")).join(", ") : "Noch keine Übungen"}</small></span>${I.rechts}</button>`).join("")}</div>`
-        : `<p class="hinweis abstand">Leg einen Trainingstag an, zum Beispiel „Oberkörper“. Der Plan hilft der App auch, deine Geräte richtig zu erkennen.</p>`) +
-      `<button class="knopf weit abstand" data-a="tagNeu">Trainingstag anlegen</button>` +
-      (Z.a.trainings[0] ? `<button class="knopf weit" data-a="tagAus">Letztes Training als Tag übernehmen</button>` : "")
-    );
+
+/** Das neueste Training, bei dem noch nicht alle Sätze einem Gerät gehören. */
+const offenesTraining = () => (Z.a.trainings[0]?.zeilen.some((z) => !z.sicher) ? Z.a.trainings[0] : null);
+/** Der Ablauf, in den gerade getippt wird: beim Nachtragen der des Trainings, sonst der laufende. */
+function aktuell() {
+  if (Z.nachtrag != null) return { id: `t${Z.nachtrag}`, geraete: [], ...Z.nutzer.ablauf[`t${Z.nachtrag}`] };
+  return aktiv(Z.nutzer.ablauf).filter((a) => a.training == null && a.geraete.length && Date.now() - a.letzt < PAUSE).sort((a, b) => b.beginn - a.beginn)[0] ?? null;
+}
+
+function kachel(g, nr) {
+  const v = letztes(g.id);
+  return `<button class="kachel ${nr ? "dran" : ""}" style="${farbe(g)}" data-a="antippen" data-x="${g.id}" aria-label="${mitNummer(g)}${nr ? `, schon als Nummer ${nr}` : ""}">${g.nummer ? `<b>${esc(g.nummer)}</b>` : ""}<span>${esc(g.kurz ?? g.name)}</span>${v ? `<small>${zahl(v.best.kg)} × ${v.best.wdh}</small>` : ""}${nr ? `<em>${nr}</em>` : ""}</button>`;
+}
+
+function trainingSeite() {
+  const a = aktuell();
+  const dran = a?.geraete ?? [];
+  const nummer = (id) => dran.findLastIndex((x) => x.geraet === id) + 1;
+  const kacheln = (liste) => `<div class="kacheln">${liste.map((g) => kachel(g, nummer(g.id))).join("")}</div>`;
+  const zeilen = (von) =>
+    dran
+      .slice(0, von)
+      .map((x, i) => ({ ...x, i, g: geraet(x.geraet) }))
+      .reverse()
+      .map(({ zeit, i, g }) => `<button class="dran-zeile" style="${farbe(g)}" data-a="eintrag" data-x="${i}"><i>${i + 1}</i><b class="nr">${esc(g?.nummer ?? "")}</b><span>${esc(g?.name ?? "Gelöschtes Gerät")}</span><small>${zeit ? uhr(zeit) : "nachgetragen"}</small></button>`)
+      .join("");
+  const alle = geraete();
+  const gemacht = alle.filter((g) => Z.a.verlauf[g.id]?.length || nummer(g.id));
+
+  if (Z.nachtrag != null) {
+    const t = Z.a.trainings.find((x) => x.id === Z.nachtrag);
+    const andere = alle.filter((g) => !gemacht.includes(g));
+    return `${kopf("Was hast du gemacht?", t ? mittel(t.start) : "")}<p class="hinweis">Tippe der Reihe nach, jedes Gerät einmal. Wie viele Sätze es waren, findet die App heraus.</p>${zeilen()}${kacheln(gemacht)}<h2 class="abstand">Andere Geräte</h2>${kacheln(andere)}<div class="haft"><button class="knopf voll" data-a="nachtragZu">Fertig</button></div>`;
   }
-  const zurueck = `<div class="pfeile"><button data-a="tagZu" aria-label="Zurück zu allen Tagen">${I.links}</button></div>`;
-  if (!Z.bearbeiten) {
-    return (
-      kopf(esc(tag.name), satzText(tag.uebungen.reduce((s, u) => s + (u.saetze ?? 0), 0)), zurueck) +
-      `<div class="liste">${tag.uebungen
-        .map((u) => {
-          const g = geraet(u.geraet);
-          return `<button class="eintrag" style="${farbe(g)}" data-a="geraet" data-x="${u.geraet}"><span class="farbe"></span><span class="mitte"><b>${esc(g?.name ?? "Gelöschtes Gerät")}</b><small>${satzText(u.saetze ?? 0)}, zuletzt ${letzterWert(u.geraet)}</small></span><span class="zahl">${zahl(u.kg)}<small>× ${u.wdh ?? "–"}</small></span></button>`;
-        })
-        .join("")}</div><button class="knopf weit abstand" data-a="bearbeiten">Tag bearbeiten</button>`
-    );
-  }
+
+  const { tag: passt, oder, ausgelassen } = naechsterTag(Z.a.trainings, Z.nutzer.geraete);
+  const tag = Z.tag ?? passt;
+  const heute = vorschlag(tag, alle, Z.a.verlauf);
+  const mehr = Z.alleKacheln ? alle : gemacht;
+  const andere = mehr.filter((g) => !heute.includes(g));
+  const offen = !a && offenesTraining();
+  const jetzt = dran.at(-1);
+  const g = geraet(jetzt?.geraet);
+  const v = g && letztes(g.id);
+  const zuletzt = (k) => {
+    // Push und Pull zählen, wenn das Training vor allem daraus bestand. Bei Beinen und Core reicht ein Gerät.
+    const start = Z.a.trainings.find((t) => (k === "push" || k === "pull" ? hauptteil(t, Z.nutzer.geraete) === k : t.zeilen.some((z) => z.sicher && teilVon(geraet(z.geraet) ?? {}) === k)))?.start;
+    return start ? tageHer(start) : "noch nicht";
+  };
   return (
-    kopf("Tag bearbeiten") +
-    `<label>Name<input data-w="tagName" value="${esc(tag.name)}" maxlength="40"></label>` +
-    tag.uebungen
-      .map(
-        (u, i) => `<div class="uebung"><div class="oben"><b>${esc(geraet(u.geraet)?.name ?? "Gelöschtes Gerät")}</b>
-<button data-a="uebungHoch" data-x="${i}" aria-label="Nach oben" ${i ? "" : "disabled"}>${I.hoch}</button><button data-a="uebungRunter" data-x="${i}" aria-label="Nach unten" ${i < tag.uebungen.length - 1 ? "" : "disabled"}>${I.runter}</button><button data-a="uebungWeg" data-x="${i}" aria-label="Übung entfernen">${I.weg}</button></div>
-<div class="felder">${[["saetze", "Sätze", "numeric"], ["wdh", "Wiederh.", "numeric"], ["kg", "Gewicht in kg", "decimal"]].map(([f, n, m]) => `<label>${n}<input data-w="uebung" data-i="${i}" data-f="${f}" inputmode="${m}" value="${u[f] == null ? "" : zahl(u[f])}"></label>`).join("")}</div></div>`,
-      )
-      .join("") +
-    `<button class="knopf weit" data-a="uebungNeu">Übung hinzufügen</button><button class="knopf voll weit" data-a="fertig">Fertig</button><button class="knopf weg weit" data-a="tagWeg">Trainingstag löschen</button>`
+    kopf(a ? "Aktuelles Training" : "Training", a ? `seit ${uhr(a.beginn)}` : "") +
+    (offen ? `<button class="knopf weit" data-a="nachtragen" data-x="${offen.id}">Training vom ${datum(offen.start).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} nachtragen</button>` : "") +
+    (g
+      ? `<button class="jetzt" style="${farbe(g)}" data-a="eintrag" data-x="${dran.length - 1}"><span class="n"><b>${mitNummer(g)}</b><i>${jetzt.zeit ? uhr(jetzt.zeit) : "nachgetragen"}</i></span>${v ? `<span class="w">${v.saetze.filter((s) => !s.warm).slice(0, 3).map((s) => `<span>${zahl(s.kg)} × ${s.wdh}</span>`).join("")}</span><small>So war es ${tageHer(v.start)}</small>` : `<small>Zum ersten Mal an diesem Gerät</small>`}</button>${zeilen(-1)}`
+      : `<p class="hinweis">Tippe jedes Gerät einmal an, wenn du dort bist. Vergessen ist nicht schlimm, du kannst es auch später antippen.</p>`) +
+    `<h2 class="abstand">Heute passt ${TAGE[passt].name}${oder ? ` oder ${TAGE[oder].name}` : ""}</h2>` +
+    (ausgelassen >= 2 ? `<p class="warnung">Die Beine hast du ${ausgelassen}-mal ausgelassen. Nimm sie beim nächsten Mal mit.</p>` : "") +
+    `<div class="satzwahl tage">${Object.entries(TAGE).map(([k, t]) => `<button data-a="tag" data-x="${k}" aria-pressed="${k === tag}">${t.name}<small>${zuletzt(k)}</small></button>`).join("")}</div>` +
+    kacheln(heute) +
+    (tag === "beine" && !heute.some((x) => x.nummer) ? `<p class="hinweis">Deine Beinmaschinen fehlen noch. Schick mir Fotos davon, dann stehen sie hier.</p>` : "") +
+    `<h2 class="abstand">Andere Geräte</h2>${kacheln(andere)}<button class="knopf weit" data-a="alleKacheln">${Z.alleKacheln ? "Weniger anzeigen" : "Alle Geräte anzeigen"}</button>`
   );
 }
-const aktTag = () => ({ id: Z.planTag, ...Z.nutzer.plan[Z.planTag] });
-const uebungen = (fn) => {
-  const liste = aktTag().uebungen.map((u) => ({ ...u }));
+
+function eintragBlatt(i) {
+  return () => {
+    const liste = aktuell()?.geraete ?? [];
+    const g = geraet(liste[i]?.geraet);
+    if (!liste[i]) return null;
+    return `${titel(g ? mitNummer(g) : "Gelöschtes Gerät")}<p class="hinweis">Nummer ${i + 1} von ${liste.length} in deinem Training</p><div class="nebenbei"><button class="knopf" data-a="eintragSchieben" data-x="${i}" data-i="-1" ${i ? "" : "disabled"}>Früher</button><button class="knopf" data-a="eintragSchieben" data-x="${i}" data-i="1" ${i < liste.length - 1 ? "" : "disabled"}>Später</button></div><button class="knopf weg weit" data-a="eintragWeg" data-x="${i}">Entfernen</button>`;
+  };
+}
+async function ablaufAendern(fn) {
+  const a = aktuell();
+  const liste = [...a.geraete];
   fn(liste);
-  return aendern("plan", Z.planTag, { uebungen: liste });
-};
+  await aendern("ablauf", a.id, { geraete: liste });
+}
 
 // ---------- Geräte ----------
 
@@ -517,7 +556,7 @@ const willkommen = () => `<p class="hinweis abstand">Füge den Zugangscode ein, 
 
 // ---------- Zeichnen ----------
 
-const SEITEN = { uebersicht: ["Übersicht", uebersicht], geraete: ["Übungen", geraeteSeite], plan: ["Plan", plan], andere: ["Andere", andere] };
+const SEITEN = { uebersicht: ["Übersicht", uebersicht], geraete: ["Übungen", geraeteSeite], training: ["Training", trainingSeite], andere: ["Andere", andere] };
 const bilder = new Map();
 
 async function fotosEinsetzen(wo) {
@@ -580,7 +619,7 @@ function schliessen() {
 
 const A = {
   seite: (x) => {
-    Object.assign(Z, { seite: x, planTag: null, bearbeiten: false });
+    Object.assign(Z, { seite: x, nachtrag: null, tag: null });
     neuZeichnen();
     scrollTo(0, 0);
   },
@@ -657,54 +696,45 @@ const A = {
     melden("Gerät gelöscht");
   },
   tag: (x) => {
-    Z.planTag = x;
-    neuZeichnen();
+    Z.tag = x;
+    zeichnen();
+  },
+  alleKacheln: () => {
+    Z.alleKacheln = !Z.alleKacheln;
+    zeichnen();
+  },
+  antippen: async (x) => {
+    const a = aktuell();
+    const jetzt = Date.now();
+    if (a?.geraete.at(-1)?.geraet === x) return melden(`${vollName(geraet(x))} ist schon dran`);
+    if (Z.nachtrag != null) return ablaufAendern((l) => l.push({ geraet: x, zeit: null }));
+    await aendern("ablauf", a?.id ?? kennung(), { beginn: a?.beginn ?? jetzt, letzt: jetzt, geraete: [...(a?.geraete ?? []), { geraet: x, zeit: jetzt }] });
     scrollTo(0, 0);
   },
-  tagZu: () => {
-    Z.planTag = null;
-    neuZeichnen();
-  },
-  tagNeu: async () => {
-    Object.assign(Z, { planTag: kennung(), bearbeiten: true });
-    await aendern("plan", Z.planTag, { name: "Neuer Tag", uebungen: [], pos: Date.now() });
-  },
-  tagAus: async () => {
-    const t = Z.a.trainings[0];
-    Object.assign(Z, { planTag: kennung(), bearbeiten: true });
-    await aendern("plan", Z.planTag, {
-      name: datum(t.start).toLocaleDateString("de-DE", { weekday: "long" }),
-      pos: Date.now(),
-      uebungen: t.zeilen.filter((z) => z.geraet).map((z) => ({ geraet: z.geraet, saetze: z.von, wdh: z.best.wdh, kg: z.best.kg })),
-    });
-  },
-  tagWeg: async (x, d, knopf) => {
-    if (!sicher(knopf, "Wirklich löschen? Noch einmal tippen")) return;
-    const id = Z.planTag;
-    Object.assign(Z, { planTag: null, bearbeiten: false });
-    await aendern("plan", id, { weg: true });
-  },
-  bearbeiten: () => {
-    Z.bearbeiten = true;
-    neuZeichnen();
-  },
-  fertig: () => {
-    Z.bearbeiten = false;
-    neuZeichnen();
-    scrollTo(0, 0);
-  },
-  uebungNeu: () => {
-    gewaehlt = null;
-    oeffnen(() => `${titel("Welche Übung?")}${wahlKnoepfe([], "uebungDazu")}`);
-  },
-  uebungDazu: (x) => {
+  eintrag: (x) => oeffnen(eintragBlatt(+x)),
+  // Ein verschobener Eintrag verliert seine Uhrzeit, sie passt nicht mehr zur Reihenfolge.
+  eintragSchieben: async (x, d) => {
     schliessen();
-    const v = Z.a.verlauf[x]?.[0];
-    return uebungen((l) => l.push({ geraet: x, saetze: v?.schnitt ?? 3, wdh: v?.best.wdh ?? 10, kg: v?.best.kg ?? null }));
+    await ablaufAendern((l) => l.splice(+x + +d.i, 0, { ...l.splice(+x, 1)[0], zeit: null }));
   },
-  uebungHoch: (x) => uebungen((l) => l.splice(+x - 1, 0, ...l.splice(+x, 1))),
-  uebungRunter: (x) => uebungen((l) => l.splice(+x + 1, 0, ...l.splice(+x, 1))),
-  uebungWeg: (x) => uebungen((l) => l.splice(+x, 1)),
+  eintragWeg: async (x) => {
+    schliessen();
+    await ablaufAendern((l) => l.splice(+x, 1));
+  },
+  nachtragen: async (x) => {
+    const t = Z.a.trainings.find((y) => y.id === +x);
+    // Was im Gym schon angetippt wurde, steht beim Nachtragen gleich mit da.
+    const tipps = tippsZu(t, null, Z.nutzer.ablauf);
+    Z.nachtrag = t.id;
+    if (!Z.nutzer.ablauf[`t${t.id}`]) await aendern("ablauf", `t${t.id}`, { training: t.id, beginn: +datum(t.start), geraete: tipps });
+    zeichnen();
+    scrollTo(0, 0);
+  },
+  nachtragZu: () => {
+    Object.assign(Z, { nachtrag: null, seite: "uebersicht", t: 0 });
+    zeichnen();
+    scrollTo(0, 0);
+  },
   vergleichSatz: (x) => {
     Z.vergleichSatz = +x;
     zeichnen();
@@ -768,8 +798,6 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const { w, f, i } = e.target.dataset;
   const wert = e.target.value;
-  if (w === "tagName") aendern("plan", Z.planTag, { name: wert.trim() || "Ohne Namen" });
-  if (w === "uebung") uebungen((l) => (l[+i][f] = lesen(wert)));
   if (w === "foto" && e.target.files[0]) {
     try {
       entwurf.foto = await fotoAblegen(e.target.files[0], entwurf.id ?? kennung());

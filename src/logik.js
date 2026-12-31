@@ -1,4 +1,5 @@
 // Reine Rechenlogik ohne Oberfläche: Zuordnung, Auswertung, Zusammenführen.
+import { satzZeiten, tippsZu, verteilen } from "./ablauf.js";
 
 export const GRUPPEN = {
   bru: { name: "Brust", farbe: "#e59c8b" },
@@ -29,7 +30,7 @@ export const MUSKELN = {
   waden: { name: "Waden", gruppe: "bei", seite: 1, teile: ["calves"], garmin: ["calfRaise"] },
 };
 
-export const leer = () => ({ geraete: {}, plan: {}, korrekturen: {} });
+export const leer = () => ({ geraete: {}, plan: {}, korrekturen: {}, ablauf: {} });
 export const satzId = (trainingId, i) => `${trainingId}:${i}`;
 export const aktiv = (eintraege) => Object.entries(eintraege ?? {}).filter(([, e]) => !e.weg).map(([id, e]) => ({ id, ...e }));
 
@@ -188,8 +189,34 @@ function rechne(liste, geraete, wissen, planTag) {
 
 export const SICHER_AB = 0.8;
 
+// So schlecht dürfen Gewicht und Bewegung zu einem Gerät passen, bevor eher eines fehlt, das niemand angetippt hat.
+const OHNE_TIPP = -1.8;
+
+/** Die Chancen je Satz, wenn im Gym angetippt wurde, welche Geräte dran waren. */
+function nachTipps(training, liste, nutzer, wissen, tipps) {
+  if (!tipps.length) return null;
+  const zeiten = satzZeiten(training);
+  const geraete = tipps.map((t) => ({ id: t.geraet, ...nutzer.geraete[t.geraet] }));
+  const chancen = verteilen(
+    liste.map((s) => zeiten.get(s.i)),
+    tipps,
+    (i, k) => {
+      const s = liste[i];
+      if (k == null) return s.geraet ? 0 : OHNE_TIPP;
+      return s.geraet ? (s.geraet === geraete[k].id ? 0 : -Infinity) : passtZu(s, geraete[k], wissen);
+    },
+  );
+  return {
+    chancen: chancen.map((c) => {
+      const je = { "": c.at(-1) };
+      geraete.forEach((g, k) => (je[g.id] = (je[g.id] ?? 0) + c[k]));
+      return je;
+    }),
+  };
+}
+
 /** Ordnet jedem Satz ein Gerät zu. Ergebnis: Satzgruppen in Trainingsreihenfolge. */
-export function zuordnen(training, nutzer, wissen) {
+export function zuordnen(training, nutzer, wissen, tipps = []) {
   const liste = saetze(training, nutzer.korrekturen).filter((s) => !s.aus);
   if (!liste.length) return [];
   const tage = aktiv(nutzer.plan).filter((t) => t.uebungen?.length);
@@ -200,7 +227,9 @@ export function zuordnen(training, nutzer, wissen) {
   const benutzt = new Set(liste.map((s) => s.geraet).filter(Boolean));
   const geraete = Object.entries(nutzer.geraete).filter(([id, g]) => (g.weg || (g.frei && !bekannt.has(id)) ? benutzt.has(id) : true)).map(([id, g]) => ({ id, ...g }));
   for (const s of liste) if (s.geraet && !nutzer.geraete[s.geraet]) s.geraet = null;
-  const beste = [null, ...tage].map((t) => rechne(liste, geraete, wissen, t)).sort((a, b) => b.gesamt - a.gesamt)[0];
+  const angetippt = nachTipps(training, liste, nutzer, wissen, tipps);
+  for (const t of angetippt ? tipps : []) bekannt.add(t.geraet);
+  const beste = angetippt ?? [null, ...tage].map((t) => rechne(liste, geraete, wissen, t)).sort((a, b) => b.gesamt - a.gesamt)[0];
   const gruppen = [];
   liste.forEach((s, t) => {
     const rang = Object.entries(beste.chancen[t]).filter(([id]) => id).sort((a, b) => b[1] - a[1]);
@@ -249,10 +278,21 @@ export function schwerster(liste) {
 /** `ab` blendet ältere Krafttrainings aus, sie zählen dann auch beim Lernen nicht mit. */
 export function auswerten(garmin, nutzer, ab = "") {
   const kraft = (garmin?.aktivitaeten ?? []).filter((a) => a.art === "kraft" && a.start >= ab).sort((a, b) => (a.start < b.start ? 1 : -1));
-  const wissen = lernen(kraft, nutzer);
+  let wissen = lernen(kraft, nutzer);
+  const fertig = new Map();
+  const gelernt = { ...nutzer, korrekturen: { ...nutzer.korrekturen } };
+  // Angetippte Trainings zuerst und der Reihe nach: Was dort sicher ist, hilft beim nächsten.
+  for (const [i, t] of [...kraft.entries()].reverse()) {
+    const tipps = tippsZu(t, kraft[i - 1]?.start, nutzer.ablauf).filter((x) => nutzer.geraete[x.geraet]);
+    if (!tipps.length) continue;
+    const gruppen = zuordnen(t, nutzer, wissen, tipps);
+    fertig.set(t.id, gruppen);
+    for (const g of gruppen) if (g.sicher) for (const s of g.saetze) gelernt.korrekturen[satzId(t.id, s.i)] = { ...gelernt.korrekturen[satzId(t.id, s.i)], geraet: g.geraet };
+    wissen = lernen(kraft, gelernt);
+  }
   const verlauf = {};
   const trainings = kraft.map((t) => {
-    const gruppen = zuordnen(t, nutzer, wissen);
+    const gruppen = fertig.get(t.id) ?? zuordnen(t, nutzer, wissen);
     const je = new Map();
     for (const g of gruppen) {
       const k = g.geraet ?? `offen-${g.saetze[0].i}`;

@@ -1,3 +1,4 @@
+import { tippsZu, verteilen } from "../src/ablauf.js"; import { naechsterTag, vorschlag } from "../src/tage.js";
 import { pulsVergleich } from "../src/puls.js";
 import test from "node:test"; import assert from "node:assert/strict";
 import * as L from "../src/logik.js";
@@ -59,4 +60,57 @@ test("Pulsvergleich: der Satz liegt bei jeder Dauer auf demselben Abschnitt", ()
   assert.equal(saetze.length, 2);
   assert.deepEqual(saetze[0], saetze[1]);
   assert.doesNotMatch(svg, /NaN|undefined/);
+});
+
+// Ein Training um 18 Uhr mit je zwei Sätzen an a, b und c, alle vier Minuten einer.
+const alt = () => T(1, "2026-01-01 18:00:00", [[35, 8, ["benchPress"]], [35, 8, ["benchPress"]], [60, 8, ["row"]], [60, 8, ["row"]], [20, 10, ["curl"]], [20, 9, ["curl"]]]);
+const mitVerlauf = () => { const n = { ...N(), ablauf: {} }; ["a", "a", "b", "b", "c", "c"].forEach((g, i) => (n.korrekturen[L.satzId(1, i)] = { geraet: g, upd: 1 })); return n; };
+const um = (min) => +new Date("2026-01-08T18:00:00") + min * 60_000;
+const heute = (kg) => ({ ...T(2, "2026-01-08 18:00:00", kg.map((x) => [x, 8])), dauer: kg.length * 240, saetze: kg.map((x, i) => ({ i, kg: x, wdh: 8, dauer: 40, pause: 200, vorschlaege: [] })) });
+const ergebnis = (t, n) => L.auswerten({ aktivitaeten: [alt(), t] }, n).trainings[0].zeilen.map((z) => [z.geraet, z.saetze.length, z.sicher]);
+
+const getippt = (minuten) => { const n = mitVerlauf(); n.ablauf.x = { beginn: um(0), letzt: um(20), geraete: ["a", "b", "c"].map((geraet, i) => ({ geraet, zeit: minuten[i] == null ? null : um(minuten[i]) })), upd: 1 }; return n; };
+test("angetippt: zwei Sätze je Gerät stimmen immer, auch bei spätem Tipp oder Nachtrag", () => {
+  for (const m of [[-1, 7, 15], [2, 10, 19], [3, 13, 23], [26, 26.1, 26.2], [null, null, null]])
+    assert.deepEqual(ergebnis(heute([35, 35, 60, 60, 20, 20]), getippt(m)), [["a", 2, true], ["b", 2, true], ["c", 2, true]], JSON.stringify(m));
+});
+test("angetippt: ein oder drei Sätze stimmen bei rechtzeitigem Tipp, sonst wird im Zweifel gefragt", () => {
+  const t = heute([35, 60, 60, 60, 20, 20]);
+  assert.deepEqual(ergebnis(t, getippt([-1, 3, 15])), [["a", 1, true], ["b", 3, true], ["c", 2, true]]);
+  const soll = { a: 1, b: 3, c: 2 };
+  for (const m of [[2, 10, 23], [26, 26.1, 26.2], [null, null, null]]) for (const [g, anzahl, sicher] of ergebnis(t, getippt(m))) assert.ok(!sicher || anzahl <= soll[g], `${m}: ${g} ${anzahl}`);
+});
+test("angetippt: ein vergessenes Gerät bleibt offen, statt beim Nachbarn zu landen", () => {
+  const n = mitVerlauf(); n.ablauf.x = { beginn: um(0), letzt: um(20), geraete: [{ geraet: "a", zeit: um(-1) }, { geraet: "c", zeit: um(15) }], upd: 1 };
+  const z = ergebnis(heute([35, 35, 60, 60, 20, 20]), n);
+  assert.ok(z.some(([g, , sicher]) => g === null && !sicher)); assert.ok(z.every(([g, , sicher]) => g !== "b" || !sicher));
+});
+test("angetippt: eine Korrektur von Hand gewinnt", () => {
+  const n = mitVerlauf(); n.ablauf.x = { beginn: um(0), letzt: um(20), geraete: [{ geraet: "a", zeit: um(-1) }], upd: 1 }; n.korrekturen["2:1"] = { geraet: "c", upd: 1 };
+  assert.deepEqual(ergebnis(heute([35, 20]), n), [["a", 1, true], ["c", 1, true]]);
+});
+test("Tipps gehören zum richtigen Training, Nachgetragenes gilt allein", () => {
+  const t = heute([35, 35]); const ab = { x: { beginn: um(-10), geraete: [{ geraet: "a", zeit: um(-10) }] }, y: { beginn: um(24 * 60), geraete: [{ geraet: "b", zeit: um(24 * 60) }] } };
+  assert.deepEqual(tippsZu(t, null, ab), [{ geraet: "a", zeit: um(-10) }]);
+  assert.deepEqual(tippsZu(t, null, { ...ab, z: { training: 2, beginn: um(0), geraete: [{ geraet: "c", zeit: null }] } }), [{ geraet: "c", zeit: null }]);
+});
+test("Chancen je Satz ergeben zusammen 1", () => {
+  const c = verteilen([0, 1, 2].map((i) => ({ von: i * 100, bis: i * 100 + 40 })), [{ zeit: 0 }, { zeit: null }], (i, k) => (k == null ? -2 : -Math.abs(i - k)));
+  for (const x of c) assert.ok(Math.abs(x.reduce((a, b) => a + b) - 1) < 1e-9);
+});
+test("Push, Pull, dann Beine oder Core; ausgelassene Beine werden gezählt", () => {
+  const g = { p: { muskel: "brust" }, l: { muskel: "ruecken" }, b: { muskel: "quad" }, k: { muskel: "bauch" } };
+  const tr = (s) => [...s].map((x) => ({ zeilen: [{ sicher: true, geraet: x, saetze: [1, 1] }] })); // das neueste zuerst
+  assert.deepEqual(naechsterTag(tr("p"), g), { tag: "pull", oder: null, ausgelassen: 0 });
+  assert.deepEqual(naechsterTag(tr("lp"), g), { tag: "beine", oder: "bauch", ausgelassen: 0 });
+  assert.deepEqual(naechsterTag(tr("klp"), g), { tag: "push", oder: null, ausgelassen: 1 });
+  assert.equal(naechsterTag(tr("plpklp"), g).ausgelassen, 2);
+  assert.equal(naechsterTag(tr("pblpklp"), g).ausgelassen, 0);
+  assert.equal(naechsterTag([], g).tag, "push");
+});
+test("Vorschlag nimmt, was am längsten nicht dran war", () => {
+  const liste = [{ id: "a", muskel: "brust" }, { id: "b", muskel: "brust" }, { id: "s", muskel: "schulter" }, { id: "neu", muskel: "brust" }];
+  const v = { a: [{ sicher: true, start: "2026-01-08" }], b: [{ sicher: true, start: "2026-01-01" }], s: [{ sicher: true, start: "2026-01-08" }] };
+  assert.deepEqual(vorschlag("push", liste, v).map((g) => g.id), ["b", "s", "a"]);
+  assert.deepEqual(vorschlag("beine", liste, v), []);
 });

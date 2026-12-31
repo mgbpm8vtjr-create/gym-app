@@ -25,6 +25,8 @@ Körperkarte: react-native-body-highlighter, MIT, siehe `public/LIZENZ-koerperka
 - `frei`: Vorlage für eine freie Übung. Sie wird erst vorgeschlagen, wenn sie einmal bestätigt wurde.
 - `weg`: gelöscht, bleibt für den Abgleich erhalten.
 - `haupt`, `hilft`: genaue Muskelstellen, Namen in `src/stellen.js`. Fehlen sie, gilt das Übliche für `muskel`.
+- `kurz`: kurzer Name für die Kacheln auf der Seite „Training“. Fehlt er, steht dort `name`.
+- `ablauf` in `nutzer.json`: was im Gym angetippt wurde, je Training `{beginn, letzt, geraete: [{geraet, zeit}]}`. Nachgetragenes hat `training` und keine `zeit`. Wie daraus Sätze zugeordnet werden, steht in `src/ablauf.js`.
 
 ## Puls in `garmin.json`
 
