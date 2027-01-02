@@ -1,10 +1,11 @@
 import KOERPER from "./koerper.json";
 import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
-import { VERGLEICH, aufwaermVerlauf, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
-import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
+import { VERGLEICH, aufwaermKurven, aufwaermVerlauf, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
+import { stellenGruppe, STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
 import { tippsZu } from "./ablauf.js";
 import { ueblicherPuls } from "./aufwaermen.js";
+import { belastungen, bestwerte, gleicherFall, pausen, rueckblick, vorbelastet, woche, ziel } from "./fortschritt.js";
 import { TAGE, hauptteil, naechsterTag, vorschlag } from "./tage.js";
 
 const $ = (s, w = document) => w.querySelector(s);
@@ -54,6 +55,7 @@ async function aendern(teil, id, neu) {
 }
 async function sichern() {
   Z.a = auswerten(Z.garmin, Z.nutzer, AB);
+  belastungen(Z.a, Z.nutzer.geraete);
   zeichnen();
   await schreib("nutzer", Z.nutzer);
   clearTimeout(warten);
@@ -90,6 +92,7 @@ async function laden() {
   // Was währenddessen getippt wurde, steht schon in Z.nutzer und darf nicht verloren gehen.
   Object.assign(Z, { garmin, stand, zugang, nutzer: zusammenfuehren(Z.nutzer, nutzer ?? leer()) });
   Z.a = auswerten(garmin, Z.nutzer, AB);
+  belastungen(Z.a, Z.nutzer.geraete);
 }
 
 let meldungsZeit;
@@ -176,6 +179,12 @@ function satzAnsicht(training, i) {
 // ---------- Aufwärmen ----------
 
 const crosstrainer = () => (Z.garmin?.aktivitaeten ?? []).filter((a) => a.art === "crosstrainer" && a.puls);
+/** Die Pulskurve dieser Einheit über denen der beiden letzten anderen. */
+function kurvenTeil(alle, a) {
+  if (!hatPuls(a)) return "";
+  const liste = [a, ...alle.filter((x) => x !== a && hatPuls(x)).slice(0, 2)].map((t, i) => ({ t, farbe: ["#ff8a5c", "#5fe0e0", "#3f8ff0"][i] }));
+  return `<h3 class="pulstitel">Pulskurven</h3><div class="feld">${aufwaermKurven(liste)}</div><p class="farbliste">${liste.map(({ t, farbe }) => `<span><i style="background:${farbe}"></i>${kurz(t.start)}</span>`).join("")}</p>`;
+}
 function aufwaermBlatt(id) {
   return () => {
     const alle = crosstrainer();
@@ -189,9 +198,78 @@ function aufwaermBlatt(id) {
     return `${titel("Aufwärmen")}<p class="hinweis" style="margin-top:0">Crosstrainer, ${mittel(a.start)}, ${minuten(a.dauer)}</p>
 <div class="gross">${a.puls}<span class="neben">Puls im Schnitt<br>${wie}</span></div>
 ${alle.length > 1 ? `<div class="feld abstand">${aufwaermVerlauf(alle, a, ueblich)}</div><p class="hinweis">${ueblich ? `Im hellen Feld liegt dein Puls meistens, ${ueblich.von} bis ${ueblich.bis}. ` : ""}Der orange Punkt ist der ${kurz(a.start)}</p>` : ""}
-<table class="legende"><thead><tr><th>Aufwärmen</th><th>Dauer</th><th>Puls im Schnitt</th><th>höchster Puls</th></tr></thead><tbody>${zeigen.map((x) => `<tr ${x === a ? 'class="an"' : ""}><td><button data-a="aufwaermen" data-x="${x.id}">${mittel(x.start).replace(/ \d{4}$/, "")}</button></td><td>${minuten(x.dauer)}</td><td>${x.puls}</td><td>${x.pulsMax ?? "–"}</td></tr>`).join("")}</tbody></table>
+${kurvenTeil(alle, a)}<table class="legende"><thead><tr><th>Aufwärmen</th><th>Dauer</th><th>Puls im Schnitt</th><th>höchster Puls</th></tr></thead><tbody>${zeigen.map((x) => `<tr ${x === a ? 'class="an"' : ""}><td><button data-a="aufwaermen" data-x="${x.id}">${mittel(x.start).replace(/ \d{4}$/, "")}</button></td><td>${minuten(x.dauer)}</td><td>${x.puls}</td><td>${x.pulsMax ?? "–"}</td></tr>`).join("")}</tbody></table>
 ${alle.length > 5 ? `<button class="knopf weit" data-a="alleAufwaermen">${Z.alleAufwaermen ? "Weniger zeigen" : `Alle ${alle.length} zeigen`}</button>` : ""}`;
   };
+}
+
+// ---------- Fortschritt ----------
+
+const zielText = (z) => ({ gewicht: `mehr Gewicht als am ${kurz(z.start)}`, wdh: `1 Wiederholung mehr als am ${kurz(z.start)}`, pause: `wie am ${kurz(z.start)}, weil es länger her ist` })[z.art];
+const mal = (s) => `${zahl(s.kg)} × ${s.wdh}`;
+
+function bestZeile(t) {
+  const liste = bestwerte(t, Z.a.verlauf);
+  if (!liste.length) return "";
+  return `<button class="bestzeile" data-a="bestwerte" data-x="${t.id}"><b>${liste.length === 1 ? "Neuer Bestwert" : `${liste.length} neue Bestwerte`}</b><span>${liste.map((b) => esc(geraet(b.geraet).nummer ?? geraet(b.geraet).name.split(/[ ,(]/)[0])).join(", ")}</span></button>`;
+}
+function bestBlatt(id) {
+  return () => {
+    const t = Z.a.trainings.find((x) => x.id === id);
+    if (!t) return null;
+    return `${titel("Neue Bestwerte")}<p class="hinweis" style="margin-top:0">${mittel(t.start)}, verglichen mit allen Trainings seit dem ${kurz(AB)}</p><div class="liste">${bestwerte(t, Z.a.verlauf)
+      .map((b) => ({ ...b, g: geraet(b.geraet) }))
+      .map(({ g, neu, alt, muede }) => `<button class="eintrag" style="${farbe(g)}" data-a="geraet" data-x="${g.id}"><span class="farbe"></span><span class="mitte"><b>${mitNummer(g)}</b><small>vorher ${mal(alt)}${muede ? ", beide Male vorbelastet" : ""}</small></span><span class="zahl">${mal(neu)}</span></button>`)
+      .join("")}</div>`;
+  };
+}
+
+const satzTabelle = (je, davor, wort, max) => `<table class="woche"><thead><tr><th></th><th></th><th>Sätze</th>${davor ? `<th>${wort}</th>` : ""}</tr></thead><tbody>${Object.entries(GRUPPEN)
+  .map(([k, g]) => `<tr style="--c:${g.farbe}"><th>${g.name}</th><td class="balken"><i style="width:${(je[k] / max) * 100}%"></i></td><td>${je[k]}</td>${davor ? `<td class="alt">${davor[k]}</td>` : ""}</tr>`)
+  .join("")}</tbody></table>`;
+function wochenTeil(t) {
+  const w = woche(Z.a.trainings, Z.nutzer.geraete, t.start);
+  const mitDavor = w.davor.trainings > 0;
+  const gruppen = Object.entries(GRUPPEN);
+  const max = Math.max(1, ...gruppen.flatMap(([k]) => [w.jetzt.je[k], w.davor.je[k]]));
+  const leere = gruppen.filter(([k]) => !w.jetzt.je[k] && !w.davor.je[k]).map(([, g]) => g.name);
+  return `<section class="abstand"><h2>Sätze in der Woche</h2><p class="hinweis" style="margin-top:2px">${kurz(w.von)} bis ${kurz(w.bis)}, ${w.jetzt.trainings === 1 ? "1 Training" : `${w.jetzt.trainings} Trainings`}</p>
+${satzTabelle(w.jetzt.je, mitDavor ? w.davor.je : null, "Woche davor", max)}
+<p class="hinweis">${mitDavor && leere.length ? `In beiden Wochen ohne Satz: ${leere.join(", ")}. ` : ""}Jeder Satz zählt für den Muskel, den er hauptsächlich trainiert.${w.jetzt.offen ? ` ${w.jetzt.offen === 1 ? "1 Satz ist" : `${w.jetzt.offen} Sätze sind`} noch ohne Gerät.` : ""}</p></section>`;
+}
+
+const monate = () => [...new Set(Z.a.trainings.map((t) => t.start.slice(0, 7)))];
+const monatsName = (m, mitJahr) => datum(`${m}-15 12:00`).toLocaleDateString("de-DE", { month: "long", ...(mitJahr && { year: "numeric" }) });
+const dieserMonat = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+/** Der letzte abgeschlossene Monat mit Training, sonst der laufende. In der ersten Woche danach steht sein Rückblick oben. */
+const letzterMonat = () => monate().find((m) => m < dieserMonat()) ?? monate()[0];
+const amAnfang = () => new Date().getDate() <= 7 && letzterMonat() < dieserMonat();
+const rueckblickKnopf = () => `<button class="bestzeile" data-a="rueckblick" data-x="${letzterMonat()}"><b>Rückblick auf ${monatsName(letzterMonat())}</b><span>ansehen</span></button>`;
+function rueckblickBlatt(monat) {
+  return () => {
+    const r = rueckblick(Z.a, Z.nutzer.geraete, monat);
+    const alle = monate();
+    const i = alle.indexOf(monat);
+    const pfeil = (m, name, bild) => `<button data-a="rueckblick" data-x="${m ?? ""}" aria-label="${name}" ${m ? "" : "disabled"}>${bild}</button>`;
+    const max = Math.max(1, ...Object.values(r.jetzt.je), ...Object.values(r.davor.je));
+    return `${titel(monatsName(monat, true))}
+<div class="wechsel"><p class="hinweis" style="margin:0">${monat === AB.slice(0, 7) ? `ab dem ${kurz(AB)}` : monat === dieserMonat() ? "bis heute" : ""}</p>${alle.length > 1 ? `<div class="pfeile">${pfeil(alle[i + 1], "Früherer Monat", I.links)}${pfeil(alle[i - 1], "Späterer Monat", I.rechts)}</div>` : ""}</div>
+<div class="gross">${r.jetzt.trainings}<span class="neben">${r.jetzt.trainings === 1 ? "Krafttraining" : "Krafttrainings"}${r.davor.trainings ? `<br>im Monat davor ${r.davor.trainings}` : ""}</span></div>
+<h3 class="pulstitel">Stärker geworden</h3>${r.staerker.length ? `<div class="liste" style="margin-top:0">${r.staerker.slice(0, 5).map(({ geraet: id, alt, neu, muede }) => `<button class="eintrag" style="${farbe(geraet(id))}" data-a="geraet" data-x="${id}"><span class="farbe"></span><span class="mitte"><b>${mitNummer(geraet(id))}</b><small>vorher ${mal(alt)}${muede ? ", beide Male vorbelastet" : ""}</small></span><span class="zahl">${mal(neu)}</span></button>`).join("")}</div>${r.staerker.length > 5 ? `<p class="hinweis">Und an ${r.staerker.length - 5} weiteren Geräten.</p>` : ""}` : `<p class="hinweis">Noch an keinem Gerät. Dafür musst du es mindestens zweimal gemacht haben.</p>`}
+<h3 class="pulstitel">Sätze je Muskel</h3>${satzTabelle(r.jetzt.je, r.davor.trainings ? r.davor.je : null, "Monat davor", max)}
+${r.kurz.length ? `<p class="hinweis">Zu kurz ${r.kurz.length === 1 ? "kam" : "kamen"}: ${r.kurz.map((k) => GRUPPEN[k].name).join(", ")}.</p>` : ""}`;
+  };
+}
+
+function pausenTeil() {
+  const p = pausen(Z.a.trainings);
+  const kopfzeile = `<section class="abstand"><h2>Lohnen sich längere Pausen?</h2>`;
+  if (p.fehlen) return `${kopfzeile}<p class="hinweis">Dafür braucht die App noch ${p.fehlen} Satzpaare an denselben Geräten.</p></section>`;
+  if (!p.kurz) return `${kopfzeile}<p class="hinweis">Deine Pausen sind fast alle gleich lang, deshalb lässt sich nichts vergleichen.</p></section>`;
+  const grenze = `${Math.floor(p.grenze / 60)}:${String(p.grenze % 60).padStart(2, "0")} min`;
+  const prozent = (x) => `${Math.round(x * 100)} %`;
+  const urteil = !p.klar ? "Der Unterschied ist noch so klein, dass er Zufall sein kann." : p.lang > p.kurz ? "Ja, nach längeren Pausen bleibt dir mehr Kraft." : "Nein, nach längeren Pausen warst du sogar schwächer.";
+  return `${kopfzeile}<p>${urteil}</p><div class="werte zwei">${wert(prozent(p.kurz), `deiner Kraft im nächsten Satz, bei weniger als ${grenze} Pause`)}${wert(prozent(p.lang), `deiner Kraft im nächsten Satz, ab ${grenze} Pause`)}</div><p class="hinweis">Aus ${p.anzahl} Satzpaaren. Kraft ist aus Gewicht und Wiederholungen geschätzt.</p></section>`;
 }
 
 // ---------- Übersicht ----------
@@ -235,6 +313,8 @@ function uebersicht() {
     kopf(lang(t.start), unter, pfeile) +
     fehler +
     pulsStreifen(t, trainings[Z.t + 1]) +
+    (Z.t || !amAnfang() ? "" : rueckblickKnopf()) +
+    bestZeile(t) +
     `<div class="karte" style="height:${y0}px"><svg class="fig" aria-hidden="true">${figuren}<g class="linien"></g></svg>${reihen}</div>` +
     (rest.length
       ? `<h2 class="abstand">Noch ohne Gerät</h2><div class="liste">${rest
@@ -243,7 +323,9 @@ function uebersicht() {
               `<button class="eintrag" data-a="pruefen" data-x="${z.saetze[0].i}"><span class="mitte"><b>${geraet(z.geraet) ? mitNummer(geraet(z.geraet)) : satzText(z.saetze.length)}</b><small>${z.saetze.map((s) => `${zahl(s.kg)} × ${s.wdh}`).join(", ")}</small></span><span class="marke">Prüfen</span></button>`,
           )
           .join("")}</div>`
-      : "")
+      : "") +
+    wochenTeil(t) +
+    (Z.t ? "" : pausenTeil() + (amAnfang() ? "" : rueckblickKnopf()))
   );
 }
 
@@ -339,7 +421,11 @@ function trainingSeite() {
   const offen = !a && offenesTraining();
   const jetzt = dran.at(-1);
   const g = geraet(jetzt?.geraet);
-  const v = g && letztes(g.id);
+  const fertig = g && letztes(g.id) && tageHer(letztes(g.id).start) === "heute";
+  const muede = g && (fertig ? letztes(g.id).muede : vorbelastet(g, dran.slice(0, -1).map((x) => ({ g: geraet(x.geraet), saetze: letztes(x.geraet)?.anzahl ?? 2 }))));
+  const gleich = g && gleicherFall(Z.a.verlauf[g.id], muede);
+  const v = gleich ?? (g && letztes(g.id));
+  const z = gleich && ziel(g, Z.a.verlauf[g.id], muede);
   const zuletzt = (k) => {
     // Push und Pull zählen, wenn das Training vor allem daraus bestand. Bei Beinen und Core reicht ein Gerät.
     const start = Z.a.trainings.find((t) => (k === "push" || k === "pull" ? hauptteil(t, Z.nutzer.geraete) === k : t.zeilen.some((z) => z.sicher && teilVon(geraet(z.geraet) ?? {}) === k)))?.start;
@@ -349,7 +435,7 @@ function trainingSeite() {
     kopf(a ? "Aktuelles Training" : "Training", a ? `seit ${uhr(a.beginn)}` : "") +
     (offen ? `<button class="knopf weit" data-a="nachtragen" data-x="${offen.id}">Training vom ${datum(offen.start).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} nachtragen</button>` : "") +
     (g
-      ? `<button class="jetzt" style="${farbe(g)}" data-a="eintrag" data-x="${dran.length - 1}"><span class="n"><b>${mitNummer(g)}</b><i>${jetzt.zeit ? uhr(jetzt.zeit) : "nachgetragen"}</i></span>${v ? `<span class="w">${v.saetze.filter((s) => !s.warm).slice(0, 3).map((s) => `<span>${zahl(s.kg)} × ${s.wdh}</span>`).join("")}</span><small>So war es ${tageHer(v.start)}</small>` : `<small>Zum ersten Mal an diesem Gerät</small>`}</button>${zeilen(-1)}${zurueck}`
+      ? `<button class="jetzt" style="${farbe(g)}" data-a="eintrag" data-x="${dran.length - 1}"><span class="n"><b>${mitNummer(g)}</b><i>${jetzt.zeit ? uhr(jetzt.zeit) : "nachgetragen"}</i></span>${v ? `<span class="w">${v.saetze.filter((s) => !s.warm).slice(0, 3).map((s) => `<span>${zahl(s.kg)} × ${s.wdh}</span>`).join("")}</span><small>So war es ${tageHer(v.start)}${v.muede ? ", vorbelastet" : ""}</small>${z ? `<span class="ziel"><b>${fertig ? "Nächstes Mal" : "Ziel"} ${mal(z)}</b><small>${zielText(z)}</small></span>` : `<span class="ziel"><b>Diesmal ${muede ? "vorbelastet" : "frisch"}</b><small>${muede ? "Der Muskel war heute schon dran. " : ""}Dafür gibt es noch keinen Vergleich.</small></span>`}` : `<small>Zum ersten Mal an diesem Gerät</small>`}</button>${zeilen(-1)}${zurueck}${heuteBild(dran, Z.tag)}`
       : `<p class="hinweis">Tippe jedes Gerät einmal an, wenn du dort bist. Vergessen ist nicht schlimm, du kannst es auch später antippen.</p>`) +
     `<h2 class="abstand">Heute passt ${TAGE[passt].name}${oder ? ` oder ${TAGE[oder].name}` : ""}</h2>` +
     (ausgelassen >= 2 ? `<p class="warnung">Die Beine hast du ${ausgelassen}-mal ausgelassen. Nimm sie beim nächsten Mal mit.</p>` : "") +
@@ -401,6 +487,34 @@ function geraeteSeite() {
   );
 }
 
+/** Ein Körper, `alle` = [[Stelle, "haupt" oder "hilft", Farbe]]. `fenster` = [y, Breite, Höhe], `vorsilbe` hält die Kennungen auf einer Seite auseinander. */
+function koerper(seite, alle, [y0, b, h], vorsilbe) {
+  const k = KOERPER[seite ? "Back" : "Front"];
+  const mitte = seite ? 1083 : 364;
+  const grob = { head: "hell", hands: "hell", feet: "hell", hair: "haar" };
+  const flaechen = alle
+    .filter(([x]) => STELLEN[x].seite === seite)
+    .map(([x, art, c]) => {
+      const st = STELLEN[x];
+      const pfade = k.parts.find((p) => p.s === st.s).p.filter((_, i) => !st.nur || st.nur.includes(i));
+      const [oben, unten] = st.y ?? [0, 1500];
+      const [innen, aussen] = st.x ?? [0, 500];
+      // Die Grenzen verlaufen leicht gebogen wie die Muskelfasern, links und rechts gespiegelt.
+      const rand = (v) => (vx) => `${mitte + vx * v} `;
+      const flaeche = [-1, 1]
+        .map((v) => {
+          const X = rand(v);
+          return st.x
+            ? `<path d="M${X(innen)}${oben}L${X(aussen)}${oben}V${unten}L${X(innen)}${unten}Z" transform="rotate(${v * -14} ${mitte + v * 129} 350)"/>`
+            : `<path d="M${X(0)}${oben + 8}Q${X(60)}${oben + 6} ${X(120)}${oben - 12}L${X(500)}${oben - 12}V${unten - 12}L${X(120)}${unten - 12}Q${X(60)}${unten + 6} ${X(0)}${unten + 8}Z"/>`;
+        })
+        .join("");
+      return `<clipPath id="${vorsilbe}-${x}">${pfade.map((d) => `<path d="${d}"/>`).join("")}</clipPath><g class="${art}" ${c ? `style="--c:${c}"` : ""} clip-path="url(#${vorsilbe}-${x})">${flaeche}</g>`;
+    })
+    .join("");
+  return `<svg class="fig" viewBox="${mitte - b / 2} ${y0} ${b} ${h}">${k.outline.map((d) => `<path class="haut" d="${d}"/>`).join("")}${k.parts.flatMap((p) => p.p.map((d) => `<path class="m ${grob[p.s] ?? ""}" d="${d}"/>`)).join("")}${flaechen}${k.parts.flatMap((p) => p.p.map((d) => `<path class="kante" d="${d}"/>`)).join("")}</svg>`;
+}
+
 /** Körper von vorn und hinten, nur die trainierten Stellen sind farbig. */
 function stellenBild(g) {
   const [haupt, hilft] = stellenVon(g).map((l) => l.filter((x) => STELLEN[x]));
@@ -408,37 +522,25 @@ function stellenBild(g) {
   const alle = [...hilft.map((x) => [x, "hilft"]), ...haupt.map((x) => [x, "haupt"])];
   const beine = teilVon(g) === "beine";
   const seiten = [0, 1].filter((s) => alle.some(([x]) => STELLEN[x].seite === s));
-  const [y0, h] = beine ? [600, 760] : [135, 590];
-  const bild = (seite) => {
-    const k = KOERPER[seite ? "Back" : "Front"];
-    const mitte = seite ? 1083 : 364;
-    const b = beine ? 350 : 620;
-    const grob = { head: "hell", hands: "hell", feet: "hell", hair: "haar" };
-    const flaechen = alle
-      .filter(([x]) => STELLEN[x].seite === seite)
-      .map(([x, art]) => {
-        const st = STELLEN[x];
-        const pfade = k.parts.find((p) => p.s === st.s).p.filter((_, i) => !st.nur || st.nur.includes(i));
-        const [oben, unten] = st.y ?? [0, 1500];
-        const [innen, aussen] = st.x ?? [0, 500];
-        // Die Grenzen verlaufen leicht gebogen wie die Muskelfasern, links und rechts gespiegelt.
-        const rand = (v) => (vx) => `${mitte + vx * v} `;
-        const flaeche = [-1, 1]
-          .map((v) => {
-            const X = rand(v);
-            return st.x
-              ? `<path d="M${X(innen)}${oben}L${X(aussen)}${oben}V${unten}L${X(innen)}${unten}Z" transform="rotate(${v * -14} ${mitte + v * 129} 350)"/>`
-              : `<path d="M${X(0)}${oben + 8}Q${X(60)}${oben + 6} ${X(120)}${oben - 12}L${X(500)}${oben - 12}V${unten - 12}L${X(120)}${unten - 12}Q${X(60)}${unten + 6} ${X(0)}${unten + 8}Z"/>`;
-          })
-          .join("");
-        return `<clipPath id="st-${x}">${pfade.map((d) => `<path d="${d}"/>`).join("")}</clipPath><g class="${art}" clip-path="url(#st-${x})">${flaeche}</g>`;
-      })
-      .join("");
-    return `<svg class="fig" viewBox="${mitte - b / 2} ${y0} ${b} ${h}">${k.outline.map((d) => `<path class="haut" d="${d}"/>`).join("")}${k.parts.flatMap((p) => p.p.map((d) => `<path class="m ${grob[p.s] ?? ""}" d="${d}"/>`)).join("")}${flaechen}${k.parts.flatMap((p) => p.p.map((d) => `<path class="kante" d="${d}"/>`)).join("")}</svg>`;
-  };
+  const fenster = beine ? [600, 350, 760] : [135, 620, 590];
   const text = (l) => l.map((x) => STELLEN[x].name).join(", ").replace(/^./, (c) => c.toUpperCase());
-  return `<div class="stellen"><div class="koerper ${beine ? "tief" : ""}">${seiten.map((s) => `<figure>${bild(s)}<figcaption>${s ? "hinten" : "vorn"}</figcaption></figure>`).join("")}</div>
+  return `<div class="stellen"><div class="koerper ${beine ? "tief" : ""}">${seiten.map((s) => `<figure>${koerper(s, alle, fenster, "st")}<figcaption>${s ? "hinten" : "vorn"}</figcaption></figure>`).join("")}</div>
 <p><i class="haupt"></i><b>${text(haupt)}</b></p>${hilft.length ? `<p><i class="hilft"></i><span>Hilft mit: ${hilft.map((x) => STELLEN[x].name).join(", ")}</span></p>` : ""}</div>`;
+}
+
+/** Was im laufenden Training schon dran war, am ganzen Körper, und was für den Tag noch fehlt. */
+function heuteBild(liste, gewaehlt) {
+  const dabei = liste.map((x) => geraet(x.geraet)).filter((g) => g?.muskel);
+  if (!dabei.length) return "";
+  const art = new Map();
+  for (const g of dabei) for (const x of stellenVon(g)[1]) if (STELLEN[x]) art.set(x, "hilft");
+  for (const g of dabei) for (const x of stellenVon(g)[0]) if (STELLEN[x]) art.set(x, "haupt");
+  const alle = [...art].map(([x, a]) => [x, a, GRUPPEN[stellenGruppe(x)].farbe]);
+  // Ohne eigene Wahl zählt der Tag, zu dem die meisten angetippten Geräte gehören.
+  const anzahl = (k) => dabei.filter((g) => teilVon(g) === k).length;
+  const tag = gewaehlt ?? Object.keys(TAGE).sort((a, b) => anzahl(b) - anzahl(a))[0];
+  const fehlt = [...new Set(TAGE[tag].folge)].filter((m) => !dabei.some((g) => g.muskel === m)).map((m) => MUSKELN[m].name.replace(",", ""));
+  return `<section class="heute" aria-label="Heute trainiert">${[0, 1].map((s) => koerper(s, alle, [60, 640, 1360], "he")).join("")}<div><b>Heute dran</b><p>${[...new Set(dabei.map((g) => MUSKELN[g.muskel].name.replace(",", "")))].join("<br>")}</p><b>${fehlt.length ? `Fehlt für ${TAGE[tag].name}` : `${TAGE[tag].name} ist komplett`}</b><p>${fehlt.join("<br>")}</p></div></section>`;
 }
 
 function verlaufBild(v) {
@@ -469,8 +571,10 @@ function geraetBlatt(id) {
     if (!g || g.weg) return null;
     const v = Z.a.verlauf[id] ?? [];
     const v0 = v[0];
+    const ziele = [false, true].map((m) => [m, ziel(g, v, m)]).filter(([, z]) => z);
     return `<div style="${farbe(g)}">${titel(mitNummer(g))}
 ${v0 ? `<div class="gross">${zahl(v0.best.kg)}<i>kg</i><u>× ${v0.best.wdh}</u></div><p class="satztext">${punkte(v0)}Satz ${v0.best.nr} von ${v0.von}, ${mittel(v0.start)}</p>` : `<p class="hinweis">Mit diesem Gerät gibt es noch keinen Satz.</p>`}
+${ziele.map(([m, z]) => `<p class="ziel"><b>Ziel ${mal(z)}</b><small>${m ? "vorbelastet, " : ziele.length > 1 ? "frisch, " : ""}${zielText(z)}</small></p>`).join("")}
 ${stellenBild(g)}
 ${g.notiz ? `<p class="hinweis" style="color:#fff;white-space:pre-line">${esc(g.notiz.replace(/^Muskeln:.*\n?/m, "").trim())}</p>` : ""}
 ${g.marke ? `<p class="hinweis">${esc(g.marke)}</p>` : ""}
@@ -756,6 +860,8 @@ const A = {
     melden("Alle Geräte entfernt");
     scrollTo(0, 0);
   },
+  rueckblick: (x) => oeffnen(rueckblickBlatt(x)),
+  bestwerte: (x) => oeffnen(bestBlatt(+x)),
   aufwaermen: (x) => oeffnen(aufwaermBlatt(+x)),
   alleAufwaermen: () => {
     Z.alleAufwaermen = !Z.alleAufwaermen;

@@ -107,3 +107,20 @@ ${stufen.map((w) => `<path class="gitter" d="M${links} ${y(w)}H${B}"/><text x="$
 ${monate.filter((_, i) => i % jeder === 0).filter(([px], i, l) => !i || px - l[i - 1][0] > 30).map(([px, n]) => `<text x="${Math.min(px, B - 30)}" y="${H - 5}">${n}</text>`).join("")}
 ${liste.filter((a) => a !== gewaehlt).map(punkt).join("")}${punkt(gewaehlt)}</svg>`;
 }
+
+/** Mehrere Einheiten auf dem Crosstrainer vom Start an übereinander. `liste`: [{ t, farbe }], die wichtigste zuerst. */
+export function aufwaermKurven(liste) {
+  const [B, H, links, unten] = [350, 212, 30, 24];
+  const reihen = liste.map((e) => ({ ...e, p: punkte(e.t) }));
+  const werte = reihen.flatMap((r) => r.p.map(([, w]) => w));
+  const lo = Math.floor(Math.min(...werte) / 20) * 20;
+  const hi = Math.max(lo + 20, Math.ceil(Math.max(...werte) / 20) * 20);
+  const ende = Math.ceil(Math.max(...reihen.map((r) => r.p.at(-1)[0])) / 300 - 0.1) * 300;
+  const x = (sek) => rund(links + (Math.min(sek, ende) / ende) * (B - links - 6));
+  const y = (w) => rund(H - unten - ((w - lo) / (hi - lo)) * (H - unten - 10));
+  const stufen = Array.from({ length: (hi - lo) / 20 + 1 }, (_, i) => lo + i * 20);
+  const marken = Array.from({ length: ende / 300 + 1 }, (_, i) => i * 300).filter((_, i, l) => i % Math.ceil(l.length / 6) === 0);
+  return `<svg class="vergleich" viewBox="0 0 ${B} ${H}" role="img" aria-label="Pulskurven von ${liste.length} Einheiten übereinander">${stufen.map((w) => `<path class="gitter" d="M${links} ${y(w)}H${B}"/><text x="${links - 6}" y="${y(w) + 4}" text-anchor="end">${w}</text>`).join("")}
+${marken.map((m) => `<text x="${x(m)}" y="${H - 5}" text-anchor="${m === 0 ? "start" : m === ende ? "end" : "middle"}">${m / 60}${m === ende ? " min" : ""}</text>`).join("")}
+${[...reihen].reverse().map((r) => `<path class="kurve" d="${linie(r.p.map(([k, w]) => [x(k), y(w)]))}" stroke="${r.farbe}" stroke-width="${r === reihen[0] ? 3.4 : 2}"/>`).join("")}</svg>`;
+}

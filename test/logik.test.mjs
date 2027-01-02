@@ -1,3 +1,4 @@
+import * as F from "../src/fortschritt.js";
 import { ueblicherPuls } from "../src/aufwaermen.js";
 import { tippsZu, verteilen } from "../src/ablauf.js"; import { naechsterTag, vorschlag } from "../src/tage.js";
 import { pulsVergleich } from "../src/puls.js";
@@ -119,4 +120,39 @@ test("Vorschlag nimmt, was am längsten nicht dran war", () => {
 test("üblicher Puls beim Aufwärmen: ohne die Einheit selbst, erst ab fünf anderen", () => {
   const l = [146, 160, 162, 164, 166, 168].map((puls) => ({ puls }));
   assert.deepEqual(ueblicherPuls(l, l[0]), { mitte: 164, von: 161, bis: 167 }); assert.equal(ueblicherPuls(l.slice(1), l[1]), null);
+});
+
+const am = +new Date("2027-01-05T10:00");
+const GE = { a: { name: "x", muskel: "brust", haupt: ["brust-oben"] }, d: { name: "y", muskel: "brust", haupt: ["brust-unten"], hilft: ["trizeps"] }, b: { name: "z", muskel: "ruecken" }, c: { name: "t", muskel: "trizeps" } };
+// Trainings mit dem neuesten zuerst: je Training eine Liste aus [Gerät, kg, wdh]
+const lage = (...l) => { const verlauf = {}; const trainings = l.map(([start, ...r], id) => ({ id, start, zeilen: r.map(([geraet, kg, wdh, sicher = true]) => { const e = { training: id, start, geraet, sicher, anzahl: 2, best: { kg, wdh } }; (verlauf[geraet] ??= []).push({ ...e }); return e; }) })); const a = { trainings, verlauf }; F.belastungen(a, GE); return a; };
+test("Ziel: erst mehr Wiederholungen, dann mehr Gewicht, nach langer Pause wie zuletzt", () => {
+  const z = (g, kg, wdh, start = "2027-01-01") => { const { start: _, ...r } = F.ziel({ id: "a", name: "x", ...g }, lage([start, ["a", kg, wdh]]).verlauf.a, false, am) ?? {}; return Object.values(r).join(" "); };
+  assert.equal(z({}, 40, 10), "40 11 wdh"); assert.equal(z({}, 40, 11), "42.5 8 gewicht"); assert.equal(z({}, 77.5, 12), "80 10 gewicht");
+  assert.equal(z({ stufen: [82, 89, 96] }, 82, 12), "89 8 gewicht"); assert.equal(z({ stufen: [82, 89] }, 89, 15), "89 16 wdh"); assert.equal(z({ name: "Seitheben, Kurzhanteln" }, 30, 12), "32 9 gewicht");
+  assert.equal(z({}, 40, 12, "2026-12-01"), "40 12 pause"); assert.equal(z({}, 0, 12), ""); assert.equal(F.ziel({ id: "q", name: "x" }, undefined, false, am), null);
+});
+test("frisch oder vorbelastet: gleicher Muskel zählt ganz, Mithelfen halb", () => {
+  const g = (id) => ({ id, ...GE[id] }); const v = (id, ...d) => F.vorbelastet(g(id), d.map(([x, saetze]) => ({ g: g(x), saetze })));
+  assert.equal(v("a", ["d", 2]), true); assert.equal(v("a", ["b", 4]), false); assert.equal(v("c", ["d", 2]), false); assert.equal(v("c", ["d", 4]), true); assert.equal(v("a", ["a", 3]), false); assert.equal(F.vorbelastet(g("a"), [{ g: null, saetze: 3 }]), false);
+});
+test("Ziel und Bestwerte vergleichen nur frisch mit frisch und vorbelastet mit vorbelastet", () => {
+  const l = lage(["2027-01-04", ["d", 50, 8], ["a", 32.5, 8]], ["2027-01-03", ["d", 50, 8], ["a", 30, 8]], ["2027-01-01", ["b", 50, 8], ["a", 40, 8]]);
+  const z = (m) => { const r = F.ziel({ id: "a", ...GE.a }, l.verlauf.a, m, am); return `${r.kg} ${r.wdh}`; }; assert.equal(z(false), "40 9"); assert.equal(z(true), "32.5 9");
+  assert.equal(F.ziel({ id: "a", ...GE.a }, lage(["2027-01-01", ["a", 40, 8]]).verlauf.a, true, am), null);
+  assert.deepEqual(F.bestwerte(l.trainings[0], l.verlauf).map((b) => [b.geraet, b.muede, b.neu.kg, b.alt.kg]), [["a", true, 32.5, 30]]); assert.equal(F.bestwerte(l.trainings[1], l.verlauf).length, 0);
+  const u = lage(["2027-01-04", ["a", 45, 8]], ["2027-01-03", ["a", 60, 8, false]], ["2027-01-01", ["a", 40, 8]]); assert.deepEqual(F.bestwerte(u.trainings[0], u.verlauf).map((b) => b.alt.kg), [40]); assert.equal(F.bestwerte(u.trainings[1], u.verlauf).length, 0);
+});
+test("Monatsrückblick: nur der Monat, stärker gegen vorher, zu kurz Gekommenes", () => {
+  const l = lage(["2027-02-01 00:10:00", ["a", 99, 8]], ["2027-01-31 23:50:00", ["a", 45, 8], ["d", 30, 8]], ["2027-01-10", ["a", 42.5, 8]], ["2026-12-30", ["a", 40, 8], ["b", 50, 8]]);
+  const r = F.rueckblick(l, GE, "2027-01"); assert.deepEqual([r.jetzt.trainings, r.davor.trainings, r.jetzt.je.bru], [2, 1, 6]); assert.deepEqual(r.staerker.map((x) => [x.geraet, x.alt.kg, x.neu.kg]), [["a", 40, 45]]); assert.ok(r.kurz.includes("bei") && !r.kurz.includes("bru"));
+  assert.equal(F.rueckblick(l, GE, "2026-12").staerker.length, 0);
+});
+test("Woche: Montag bis Sonntag, auch über den Jahreswechsel, Unsicheres getrennt", () => {
+  const z = (geraet, anzahl, sicher = true) => ({ geraet, anzahl, sicher }); const w = F.woche([{ start: "2027-01-03 23:30:00", zeilen: [z("a", 3), z("b", 2, false)] }, { start: "2026-12-28 00:10:00", zeilen: [z("b", 2)] }, { start: "2026-12-27 20:00:00", zeilen: [z("a", 4)] }], N().geraete, "2027-01-03 23:30:00");
+  assert.deepEqual([w.von, w.bis, w.jetzt.je.bru, w.jetzt.je.rue, w.jetzt.offen, w.jetzt.trainings, w.davor.je.bru], ["2026-12-28", "2027-01-03", 3, 2, 2, 2, 4]);
+});
+test("Pausen: behauptet erst etwas, wenn genug da ist und der Unterschied klar ist", () => {
+  const tr = (n, f) => Array.from({ length: n }, (_, k) => ({ zeilen: [{ sicher: true, saetze: [{ i: 0, kg: 40, wdh: 10, pause: k % 2 ? 240 : 90 }, { i: 2, kg: 40, wdh: f(k), pause: 5 }] }] }));
+  assert.equal(F.pausen(tr(19, () => 8)).fehlen, 1); const klar = F.pausen(tr(20, (k) => (k % 2 ? 10 : 7))); assert.ok(klar.klar && klar.lang > klar.kurz); assert.equal(F.pausen(tr(20, (k) => 6 + (k >> 1) % 5)).klar, false);
 });

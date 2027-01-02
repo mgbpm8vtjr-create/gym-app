@@ -45,6 +45,10 @@ export const UEBLICH = {
 };
 export const stellenVon = (g) => (g.haupt ? [g.haupt, g.hilft ?? []] : (UEBLICH[g.muskel] ?? [[], []]));
 
+const GRUPPE = { chest: "bru", deltoids: "sch", biceps: "arm", triceps: "arm", forearm: "arm", abs: "bau", obliques: "bau", "upper-back": "rue", "lower-back": "rue", trapezius: "rue" };
+/** Die Muskelgruppe (und damit die Farbe) einer Stelle. */
+export const stellenGruppe = (x) => GRUPPE[STELLEN[x].s] ?? "bei";
+
 export const TEILE = { push: "Push", pull: "Pull", beine: "Beine", bauch: "Bauch" };
 const TEIL = { brust: "push", schulter: "push", trizeps: "push", bauch: "bauch", quad: "beine", adduktoren: "beine", gesaess: "beine", beinbeuger: "beine", waden: "beine" };
 export const teilVon = (g) => TEIL[g.muskel] ?? (g.muskel ? "pull" : null);
