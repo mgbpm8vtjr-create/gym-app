@@ -1,9 +1,10 @@
 import KOERPER from "./koerper.json";
 import { naechstesGewicht, GRUPPEN, MUSKELN, aktiv, auswerten, leer, satzId, zusammenfuehren } from "./logik.js";
 import { Fehler, abgleichen, foto, fotoAblegen, lies, schreib, verbinden, allesVergessen } from "./speicher.js";
-import { VERGLEICH, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
+import { VERGLEICH, aufwaermVerlauf, hatPuls, pulsSatz, pulsVergleich, pulsVerlauf } from "./puls.js";
 import { STELLEN, TEILE, stellenVon, teilVon } from "./stellen.js";
 import { tippsZu } from "./ablauf.js";
+import { ueblicherPuls } from "./aufwaermen.js";
 import { TAGE, hauptteil, naechsterTag, vorschlag } from "./tage.js";
 
 const $ = (s, w = document) => w.querySelector(s);
@@ -172,6 +173,27 @@ function satzAnsicht(training, i) {
   };
 }
 
+// ---------- Aufwärmen ----------
+
+const crosstrainer = () => (Z.garmin?.aktivitaeten ?? []).filter((a) => a.art === "crosstrainer" && a.puls);
+function aufwaermBlatt(id) {
+  return () => {
+    const alle = crosstrainer();
+    const a = alle.find((x) => x.id === id);
+    if (!a) return null;
+    const ueblich = ueblicherPuls(alle, a);
+    const unterschied = ueblich && a.puls - ueblich.mitte;
+    const wie = !ueblich ? "" : Math.abs(unterschied) <= 2 ? "wie sonst" : `${Math.abs(unterschied)} ${unterschied < 0 ? "weniger" : "mehr"} als sonst`;
+    const zeigen = Z.alleAufwaermen ? alle : alle.slice(0, 5);
+    if (!zeigen.includes(a)) zeigen.push(a);
+    return `${titel("Aufwärmen")}<p class="hinweis" style="margin-top:0">Crosstrainer, ${mittel(a.start)}, ${minuten(a.dauer)}</p>
+<div class="gross">${a.puls}<span class="neben">Puls im Schnitt<br>${wie}</span></div>
+${alle.length > 1 ? `<div class="feld abstand">${aufwaermVerlauf(alle, a, ueblich)}</div><p class="hinweis">${ueblich ? `Im hellen Feld liegt dein Puls meistens, ${ueblich.von} bis ${ueblich.bis}. ` : ""}Der orange Punkt ist der ${kurz(a.start)}</p>` : ""}
+<table class="legende"><thead><tr><th>Aufwärmen</th><th>Dauer</th><th>Puls im Schnitt</th><th>höchster Puls</th></tr></thead><tbody>${zeigen.map((x) => `<tr ${x === a ? 'class="an"' : ""}><td><button data-a="aufwaermen" data-x="${x.id}">${mittel(x.start).replace(/ \d{4}$/, "")}</button></td><td>${minuten(x.dauer)}</td><td>${x.puls}</td><td>${x.pulsMax ?? "–"}</td></tr>`).join("")}</tbody></table>
+${alle.length > 5 ? `<button class="knopf weit" data-a="alleAufwaermen">${Z.alleAufwaermen ? "Weniger zeigen" : `Alle ${alle.length} zeigen`}</button>` : ""}`;
+  };
+}
+
 // ---------- Übersicht ----------
 
 const FIGUR = 346;
@@ -185,7 +207,7 @@ function uebersicht() {
   Z.t = Math.min(Z.t, trainings.length - 1);
   const t = trainings[Z.t];
   const cross = (Z.garmin.aktivitaeten ?? []).filter((a) => a.art === "crosstrainer" && a.start.slice(0, 10) === t.start.slice(0, 10));
-  const unter = [`Kraft ${minuten(t.dauer)}`, ...(cross.length ? [`Crosstrainer ${minuten(cross.reduce((s, a) => s + (a.dauer ?? 0), 0))}`] : [])].join(", ");
+  const unter = [`Kraft ${minuten(t.dauer)}`, ...(cross.length ? [`<button class="verweis" data-a="aufwaermen" data-x="${cross[0].id}">Crosstrainer ${minuten(cross.reduce((s, a) => s + (a.dauer ?? 0), 0))}</button>`] : [])].join(", ");
   const pfeile = `<div class="pfeile"><button data-a="training" data-x="${Z.t + 1}" aria-label="Früheres Training" ${Z.t + 1 < trainings.length ? "" : "disabled"}>${I.links}</button><button data-a="training" data-x="${Z.t - 1}" aria-label="Späteres Training" ${Z.t ? "" : "disabled"}>${I.rechts}</button></div>`;
 
   const folge = Object.keys(MUSKELN);
@@ -301,10 +323,12 @@ function trainingSeite() {
   const alle = geraete();
   const gemacht = alle.filter((g) => Z.a.verlauf[g.id]?.length || nummer(g.id));
 
+  const zurueck = dran.length ? `<div class="nebenbei"><button class="knopf" data-a="letztesZurueck">Letztes zurück</button><button class="knopf weg" data-a="verwerfen">Alle entfernen</button></div><p class="hinweis">Tippe auf eine Zeile, um nur dieses Gerät zu entfernen oder zu verschieben.</p>` : "";
+
   if (Z.nachtrag != null) {
     const t = Z.a.trainings.find((x) => x.id === Z.nachtrag);
     const andere = alle.filter((g) => !gemacht.includes(g));
-    return `${kopf("Was hast du gemacht?", t ? mittel(t.start) : "")}<p class="hinweis">Tippe der Reihe nach, jedes Gerät einmal. Wie viele Sätze es waren, findet die App heraus.</p>${zeilen()}${kacheln(gemacht)}<h2 class="abstand">Andere Geräte</h2>${kacheln(andere)}<div class="haft"><button class="knopf voll" data-a="nachtragZu">Fertig</button></div>`;
+    return `${kopf("Was hast du gemacht?", t ? mittel(t.start) : "")}<p class="hinweis">Tippe der Reihe nach, jedes Gerät einmal. Wie viele Sätze es waren, findet die App heraus.</p>${zeilen()}${zurueck}${kacheln(gemacht)}<h2 class="abstand">Andere Geräte</h2>${kacheln(andere)}<div class="haft"><button class="knopf voll" data-a="nachtragZu">Fertig</button></div>`;
   }
 
   const { tag: passt, oder, ausgelassen } = naechsterTag(Z.a.trainings, Z.nutzer.geraete);
@@ -325,7 +349,7 @@ function trainingSeite() {
     kopf(a ? "Aktuelles Training" : "Training", a ? `seit ${uhr(a.beginn)}` : "") +
     (offen ? `<button class="knopf weit" data-a="nachtragen" data-x="${offen.id}">Training vom ${datum(offen.start).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} nachtragen</button>` : "") +
     (g
-      ? `<button class="jetzt" style="${farbe(g)}" data-a="eintrag" data-x="${dran.length - 1}"><span class="n"><b>${mitNummer(g)}</b><i>${jetzt.zeit ? uhr(jetzt.zeit) : "nachgetragen"}</i></span>${v ? `<span class="w">${v.saetze.filter((s) => !s.warm).slice(0, 3).map((s) => `<span>${zahl(s.kg)} × ${s.wdh}</span>`).join("")}</span><small>So war es ${tageHer(v.start)}</small>` : `<small>Zum ersten Mal an diesem Gerät</small>`}</button>${zeilen(-1)}`
+      ? `<button class="jetzt" style="${farbe(g)}" data-a="eintrag" data-x="${dran.length - 1}"><span class="n"><b>${mitNummer(g)}</b><i>${jetzt.zeit ? uhr(jetzt.zeit) : "nachgetragen"}</i></span>${v ? `<span class="w">${v.saetze.filter((s) => !s.warm).slice(0, 3).map((s) => `<span>${zahl(s.kg)} × ${s.wdh}</span>`).join("")}</span><small>So war es ${tageHer(v.start)}</small>` : `<small>Zum ersten Mal an diesem Gerät</small>`}</button>${zeilen(-1)}${zurueck}`
       : `<p class="hinweis">Tippe jedes Gerät einmal an, wenn du dort bist. Vergessen ist nicht schlimm, du kannst es auch später antippen.</p>`) +
     `<h2 class="abstand">Heute passt ${TAGE[passt].name}${oder ? ` oder ${TAGE[oder].name}` : ""}</h2>` +
     (ausgelassen >= 2 ? `<p class="warnung">Die Beine hast du ${ausgelassen}-mal ausgelassen. Nimm sie beim nächsten Mal mit.</p>` : "") +
@@ -542,7 +566,7 @@ function andere() {
     [["crosstrainer", "Crosstrainer"], ["kiten", "Kiten"], ["ski", "Ski"], ["rad", "Rad"]]
       .map(([art, name]) => [name, alle.filter((a) => a.art === art)])
       .filter(([, l]) => l.length)
-      .map(([name, l]) => `<h2 class="abstand">${name}</h2><div class="liste" style="margin-top:4px">${l.slice(0, Z.mehr === name ? 200 : 4).map(zeile).join("")}</div>${l.length > 4 && Z.mehr !== name ? `<button class="knopf weit" data-a="mehr" data-x="${name}">Alle ${l.length} zeigen</button>` : ""}`)
+      .map(([name, l]) => `<h2 class="abstand">${name}</h2><div class="liste" style="margin-top:4px">${l.slice(0, Z.mehr === name ? 200 : 4).map(zeile).join("")}</div>${name === "Crosstrainer" && crosstrainer().length ? `<button class="knopf weit" data-a="aufwaermen" data-x="${crosstrainer()[0].id}">Puls vergleichen</button>` : ""}${l.length > 4 && Z.mehr !== name ? `<button class="knopf weit" data-a="mehr" data-x="${name}">Alle ${l.length} zeigen</button>` : ""}`)
       .join("") +
     (ausgeblendet.length ? `<button class="knopf weit abstand" data-a="einblenden">${ausgeblendet.length === 1 ? "1 ausgeblendeten Satz" : `${ausgeblendet.length} ausgeblendete Sätze`} zurückholen</button>` : "") +
     `<h2 class="abstand">Verbindung</h2>` +
@@ -720,6 +744,22 @@ const A = {
   eintragWeg: async (x) => {
     schliessen();
     await ablaufAendern((l) => l.splice(+x, 1));
+  },
+  letztesZurueck: async () => {
+    const weg = aktuell().geraete.at(-1);
+    await ablaufAendern((l) => l.pop());
+    melden(`${vollName(geraet(weg.geraet) ?? { name: "Gerät" })} entfernt`);
+  },
+  verwerfen: async (x, d, knopf) => {
+    if (!sicher(knopf, "Wirklich alle?")) return;
+    await ablaufAendern((l) => l.splice(0));
+    melden("Alle Geräte entfernt");
+    scrollTo(0, 0);
+  },
+  aufwaermen: (x) => oeffnen(aufwaermBlatt(+x)),
+  alleAufwaermen: () => {
+    Z.alleAufwaermen = !Z.alleAufwaermen;
+    blattZeichnen();
   },
   nachtragen: async (x) => {
     const t = Z.a.trainings.find((y) => y.id === +x);

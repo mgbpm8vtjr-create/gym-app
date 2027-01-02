@@ -83,3 +83,27 @@ ${reihen
   })
   .join("")}</svg>`;
 }
+
+/** Der Durchschnittspuls aller Einheiten über die Zeit. `liste` mit der neuesten zuerst, `ueblich` ist das helle Feld. */
+export function aufwaermVerlauf(liste, gewaehlt, ueblich) {
+  const [B, H, links, unten] = [350, 212, 30, 24];
+  const zeit = (a) => +new Date(a.start.replace(" ", "T"));
+  const [erste, letzte] = [zeit(liste.at(-1)), zeit(liste[0])];
+  const x = (ms) => rund(links + 10 + ((ms - erste) / Math.max(1, letzte - erste)) * (B - links - 24));
+  const werte = [...liste.map((a) => a.puls), ...(ueblich ? [ueblich.von, ueblich.bis] : [])];
+  const lo = Math.floor((Math.min(...werte) - 2) / 10) * 10;
+  const hi = Math.ceil((Math.max(...werte) + 2) / 10) * 10;
+  const schritt = hi - lo > 50 ? 20 : 10;
+  const y = (w) => rund(H - unten - ((w - lo) / (hi - lo)) * (H - unten - 10));
+  const stufen = Array.from({ length: Math.floor((hi - lo) / schritt) + 1 }, (_, i) => lo + i * schritt);
+  const monate = [];
+  const m = new Date(erste);
+  for (m.setDate(1), m.setHours(0, 0, 0, 0); +m <= letzte; m.setMonth(m.getMonth() + 1)) monate.push([x(Math.max(erste, +m)), m.toLocaleDateString("de-DE", { month: "short" })]);
+  // Bei vielen Monaten nur so viele beschriften, wie nebeneinander passen.
+  const jeder = Math.ceil(monate.length / 6);
+  const punkt = (a) => `<circle cx="${x(zeit(a))}" cy="${y(a.puls)}" r="${a === gewaehlt ? 7 : 5}" fill="${a === gewaehlt ? "#ff8a5c" : "#5fe0e0"}"/>`;
+  return `<svg class="vergleich" viewBox="0 0 ${B} ${H}" role="img" aria-label="Puls im Schnitt bei ${liste.length} Einheiten">${ueblich ? `<rect class="arbeit" x="${links}" y="${y(ueblich.bis)}" width="${B - links}" height="${rund(y(ueblich.von) - y(ueblich.bis))}"/>` : ""}
+${stufen.map((w) => `<path class="gitter" d="M${links} ${y(w)}H${B}"/><text x="${links - 6}" y="${y(w) + 4}" text-anchor="end">${w}</text>`).join("")}
+${monate.filter((_, i) => i % jeder === 0).filter(([px], i, l) => !i || px - l[i - 1][0] > 30).map(([px, n]) => `<text x="${Math.min(px, B - 30)}" y="${H - 5}">${n}</text>`).join("")}
+${liste.filter((a) => a !== gewaehlt).map(punkt).join("")}${punkt(gewaehlt)}</svg>`;
+}

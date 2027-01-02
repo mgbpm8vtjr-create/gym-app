@@ -33,6 +33,13 @@ test("Sync: holt Neues einmal, lässt nutzer.json in Ruhe, meldet Fehler, verrä
   // Ein schon bekanntes Training ohne Puls wird genau einmal ergänzt.
   const ohne = lies("garmin.json"); delete ohne.aktivitaeten[0].kurve; repo.set("garmin.json", Buffer.from(JSON.stringify(ohne)));
   assert.equal(await lauf("GEHEIM", "CODE"), 1); assert.ok(lies("garmin.json").aktivitaeten[0].kurve); assert.equal(lies("garmin.json").aktivitaeten.length, 2); assert.equal(await lauf("GEHEIM", "CODE"), 0); assert.equal(fits, 2);
-  gut = false; await assert.rejects(lauf("GEHEIM", "CODE"), /abgelehnt/); assert.match(lies("stand.json").fehler, /Schlüssel/); assert.ok(lies("stand.json").zeit); assert.equal(lies("garmin.json").aktivitaeten.length, 2);
+  // Zehn alte Crosstrainer-Einheiten bekommen ihren Puls in zwei Portionen, ältere bleiben, wie sie sind.
+  const cross = (k, tag) => ({ activityId: 100 + k, activityType: { typeKey: "elliptical" }, startTimeLocal: `${tag} 10:00:00`, duration: 600, averageHR: 150, maxHR: 170, distance: 0 });
+  const alte = Array.from({ length: 10 }, (_, k) => cross(k, `2026-10-${10 + k}`)).concat(cross(50, "2026-08-01")); liste.push(...alte);
+  const stand = lies("garmin.json"); stand.aktivitaeten.push(...alte.map((x) => ({ id: x.activityId, art: "crosstrainer", start: x.startTimeLocal, dauer: 600, puls: 150, pulsMax: 170 }))); repo.set("garmin.json", Buffer.from(JSON.stringify(stand)));
+  const mitKurve = () => lies("garmin.json").aktivitaeten.filter((x) => x.art === "crosstrainer" && x.kurve).length;
+  assert.equal(await lauf("GEHEIM", "CODE"), 8); assert.equal(mitKurve(), 8); assert.equal(await lauf("GEHEIM", "CODE"), 2); assert.equal(mitKurve(), 10); assert.equal(await lauf("GEHEIM", "CODE"), 0);
+  assert.ok(lies("garmin.json").aktivitaeten.every((x) => x.art !== "crosstrainer" || !x.saetze)); assert.equal(lies("garmin.json").aktivitaeten.length, 13);
+  gut = false; await assert.rejects(lauf("GEHEIM", "CODE"), /abgelehnt/); assert.match(lies("stand.json").fehler, /Schlüssel/); assert.ok(lies("stand.json").zeit); assert.equal(lies("garmin.json").aktivitaeten.length, 13);
   assert.equal(repo.get("nutzer.json").toString(), '{"meins":1}'); assert.ok(![...repo.values()].some((b) => /GEHEIM|CODE/.test(b))); srv.close();
 });

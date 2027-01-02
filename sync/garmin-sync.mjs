@@ -48,6 +48,9 @@ const rund = (x) => (x == null ? null : Math.round(x));
 
 /** Ab hier zeigt die App Trainings. Fehlt bei ihnen der Puls noch, wird die Datei einmal nachgeladen. */
 const PULS_AB = "2026-12-22";
+// Beim Crosstrainer reicht der Vergleich weiter zurück. Nachgeladen wird in kleinen Portionen, damit Garmin nicht bremst.
+const PULS_AB_CROSSTRAINER = "2026-09-01";
+const NACHLADEN = 8;
 const SCHRITT = 5;
 
 /** Puls je Sekunde seit Beginn der Aufzeichnung, ohne die Aussetzer, in denen die Uhr viel zu wenig misst. */
@@ -108,6 +111,7 @@ export async function abholen(schluessel, alt) {
   const bekannt = new Map(alt.aktivitaeten.map((a) => [a.id, a]));
   const kopf = { Authorization: `Bearer ${await anmelden(schluessel)}`, Accept: "*/*" };
   let neu = 0;
+  let nachgeladen = 0;
 
   for (let seite = 0; seite < MAX_SEITEN; seite++) {
     const res = await anfrage(`/activitylist-service/activities/search/activities?start=${seite * SEITE}&limit=${SEITE}`, { headers: kopf });
@@ -117,7 +121,8 @@ export async function abholen(schluessel, alt) {
     for (const a of liste) {
       const welche = art(a.activityType?.typeKey);
       const da = bekannt.get(a.activityId);
-      const pulsFehlt = da?.art === "kraft" && da.start >= PULS_AB && da.kurve === undefined;
+      const pulsFehlt = da?.kurve === undefined && ((da?.art === "kraft" && da.start >= PULS_AB) || (da?.art === "crosstrainer" && da.start >= PULS_AB_CROSSTRAINER && nachgeladen < NACHLADEN));
+      if (pulsFehlt) nachgeladen++;
       if (!welche || (da && !pulsFehlt)) continue;
       const eintrag = {
         id: a.activityId,
@@ -129,9 +134,10 @@ export async function abholen(schluessel, alt) {
         pulsMax: rund(a.maxHR),
         distanz: a.distance > 0 ? rund(a.distance) : null,
       };
-      if (welche === "kraft") {
+      if (welche === "kraft" || (welche === "crosstrainer" && eintrag.start >= PULS_AB_CROSSTRAINER)) {
         const datei = await anfrage(`/download-service/files/activity/${a.activityId}`, { headers: kopf });
-        Object.assign(eintrag, trainingLesen(new Uint8Array(await datei.arrayBuffer())));
+        const { saetze, ...puls } = trainingLesen(new Uint8Array(await datei.arrayBuffer()));
+        Object.assign(eintrag, welche === "kraft" ? { saetze } : {}, puls);
       }
       bekannt.set(eintrag.id, eintrag);
       unbekannt++;

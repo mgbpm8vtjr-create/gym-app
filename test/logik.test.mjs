@@ -1,3 +1,4 @@
+import { ueblicherPuls } from "../src/aufwaermen.js";
 import { tippsZu, verteilen } from "../src/ablauf.js"; import { naechsterTag, vorschlag } from "../src/tage.js";
 import { pulsVergleich } from "../src/puls.js";
 import test from "node:test"; import assert from "node:assert/strict";
@@ -113,4 +114,9 @@ test("Vorschlag nimmt, was am längsten nicht dran war", () => {
   const v = { a: [{ sicher: true, start: "2026-01-08" }], b: [{ sicher: true, start: "2026-01-01" }], s: [{ sicher: true, start: "2026-01-08" }] };
   assert.deepEqual(vorschlag("push", liste, v).map((g) => g.id), ["b", "s", "a"]);
   assert.deepEqual(vorschlag("beine", liste, v), []);
+});
+
+test("üblicher Puls beim Aufwärmen: ohne die Einheit selbst, erst ab fünf anderen", () => {
+  const l = [146, 160, 162, 164, 166, 168].map((puls) => ({ puls }));
+  assert.deepEqual(ueblicherPuls(l, l[0]), { mitte: 164, von: 161, bis: 167 }); assert.equal(ueblicherPuls(l.slice(1), l[1]), null);
 });

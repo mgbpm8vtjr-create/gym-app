@@ -116,3 +116,5 @@ textarea{min-height:84px;resize:vertical}
 .tage button{line-height:1.15;padding:6px 0}.tage small{display:block;font-weight:500;font-size:13px;color:var(--leise)}.tage [aria-pressed=true] small{color:#4b5f6b}
 .haft{position:sticky;bottom:calc(var(--unten) + 72px);margin-top:18px}.haft .knopf{width:100%;box-shadow:0 0 0 8px var(--grund)}
 .knopf:disabled{opacity:.35}
+.verweis{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;padding:10px 0;margin:-10px 0}.gross .neben{font:500 17px/1.2 Barlow;margin-left:14px}
+.vergleich circle{stroke:var(--tief);stroke-width:2}.legende td button{font:inherit;padding:9px 0;margin:-9px 0}.legende .an td{color:#ff8a5c}
